@@ -41,11 +41,26 @@ export default function ArchivePage() {
   const itemsPerPage = 10;
 
   const filteredGoals = goals.filter(g => {
-    if (!g.status || g.status !== "archived") return false;
+    // Show if archived OR completed (done)
+    const isArchived = g.status === "archived";
+    const isDone = g.completed || g.status === "done";
+    
+    if (!isArchived && !isDone) return false;
+
     const matchesSearch = g.title.toLowerCase().includes(search.toLowerCase()) || (g.notes || "").toLowerCase().includes(search.toLowerCase());
-    const matchesCategory = filterCategory === "" ? true : g.category === filterCategory;
-    const matchesPriority = filterPriority === "" ? true : g.priority === filterPriority;
-    const matchesStatus = filterStatus === "" ? true : (g.completed ? "completed" : "active");
+    const matchesCategory = filterCategory === "" || filterCategory === "all" ? true : g.category === filterCategory;
+    const matchesPriority = filterPriority === "" || filterPriority === "all" ? true : g.priority === filterPriority;
+    
+    // Status filter
+    let matchesStatus = true;
+    if (filterStatus === "completed") {
+      matchesStatus = isDone;
+    } else if (filterStatus === "archived") {
+      matchesStatus = isArchived;
+    } else if (filterStatus === "pending") {
+      matchesStatus = !isDone;
+    }
+    
     return matchesSearch && matchesCategory && matchesPriority && matchesStatus;
   });
 
@@ -161,8 +176,9 @@ export default function ArchivePage() {
               <SelectValue placeholder="All Statuses" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All Statuses</SelectItem>
+              <SelectItem value="all">All Statuses (Completed & Archived)</SelectItem>
               <SelectItem value="completed">Completed</SelectItem>
+              <SelectItem value="archived">Archived</SelectItem>
               <SelectItem value="pending">Pending</SelectItem>
             </SelectContent>
           </Select>

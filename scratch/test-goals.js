@@ -24,24 +24,46 @@ const supabase = createClient(supabaseUrl, supabaseAnonKey, {
 });
 
 async function main() {
-  console.log("Testing insert into goals table...");
-  const mockGoal = {
-    id: "g_test_" + Date.now(),
+  const testId = "g_test_" + Date.now();
+  console.log("1. Inserting active goal...");
+  const { data: iData, error: iError } = await supabase.from("goals").insert({
+    id: testId,
     user_id: userUid,
-    title: "Test Goal from node",
+    title: "Test Archival Goal",
     category: "Work",
     priority: "medium",
     completed: false,
     date: "2026-07-04",
-    status: "todo",
-    created_at: new Date().toISOString()
-  };
+    status: "todo"
+  }).select();
 
-  const { data, error } = await supabase.from("goals").insert(mockGoal).select();
-  if (error) {
-    console.error("Error inserting goal:", error);
-  } else {
-    console.log("Success! Inserted goal:", data);
+  if (iError) {
+    console.error("Insert error:", iError);
+    return;
   }
+  console.log("Inserted:", iData);
+
+  console.log("2. Archiving goal...");
+  const { data: uData, error: uError } = await supabase.from("goals").update({
+    status: "archived"
+  }).eq("id", testId).select();
+
+  if (uError) {
+    console.error("Update error:", uError);
+    return;
+  }
+  console.log("Updated (Archived):", uData);
+
+  console.log("3. Querying archived goals...");
+  const { data: sData, error: sError } = await supabase.from("goals").select("*").eq("status", "archived");
+  if (sError) {
+    console.error("Select error:", sError);
+  } else {
+    console.log("Archived goals in database:", sData);
+  }
+
+  // Cleanup
+  console.log("4. Cleaning up...");
+  await supabase.from("goals").delete().eq("id", testId);
 }
 main();
