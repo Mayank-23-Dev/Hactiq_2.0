@@ -2,11 +2,12 @@
 import { useState, useMemo, useEffect, useRef } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import {
-  Bell, Search, X, ChevronDown, LogOut, User, ChevronLeft, ChevronRight, Bot, Send, Trash2, Loader2, AlertTriangle, RefreshCw, Menu
+  Bell, Search, X, ChevronDown, LogOut, User, ChevronLeft, ChevronRight, Bot, Send, Trash2, Loader2, AlertTriangle, RefreshCw, Menu, Wallet
 } from "lucide-react";
 import { useApp } from "../store";
 import { useAuth } from "../../contexts/AuthContext";
 import { ThemeToggle } from "../../components/ThemeToggle";
+import { toast } from "sonner";
 import { Particles } from "./ui/particles";
 import { Avatar, AvatarFallback, AvatarImage } from "@/app/components/ui/avatar";
 import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from "./ui/tooltip";
@@ -48,7 +49,10 @@ function SidebarInner({
         <div className="flex items-center gap-2">
           <img src="/logo.svg" alt="Hactiq Logo" className="w-8 h-8 shrink-0 object-contain invert dark:invert-0" />
           {((!isMobile && !isCollapsed) || isMobile) && (
-            <span className="font-semibold text-sidebar-foreground truncate mr-auto ml-2">Hactiq</span>
+            <div className="flex items-center gap-1.5 mr-auto ml-2">
+              <span className="font-semibold text-sidebar-foreground truncate">Hactiq</span>
+              <span className="text-[9px] bg-primary/20 text-primary border border-primary/30 px-1.5 py-0.5 rounded font-black tracking-wider animate-pulse">3.0</span>
+            </div>
           )}
         </div>
         
@@ -234,6 +238,67 @@ export function Layout({ children, title = "Dashboard" }: LayoutProps) {
   const [isCoachLoading, setIsCoachLoading] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
+  // Web3 Wallet state
+  const [walletAddress, setWalletAddress] = useState<string | null>(() => {
+    return localStorage.getItem("hactiq_web3_wallet");
+  });
+  const [walletBalance, setWalletBalance] = useState<string>(() => {
+    return localStorage.getItem("hactiq_web3_balance") || "0.00 ETH";
+  });
+  const [isWalletConnecting, setIsWalletConnecting] = useState(false);
+  const [walletMenuOpen, setWalletMenuOpen] = useState(false);
+  const walletRef = useRef<HTMLDivElement>(null);
+
+  const connectWallet = async () => {
+    setIsWalletConnecting(true);
+    try {
+      if ((window as any).ethereum) {
+        const accounts = await (window as any).ethereum.request({ method: "eth_requestAccounts" });
+        if (accounts.length > 0) {
+          const addr = accounts[0];
+          setWalletAddress(addr);
+          localStorage.setItem("hactiq_web3_wallet", addr);
+          
+          // Fetch balance
+          const balanceHex = await (window as any).ethereum.request({
+            method: "eth_getBalance",
+            params: [addr, "latest"]
+          });
+          const balanceWei = parseInt(balanceHex, 16);
+          const balanceEth = (balanceWei / 1e18).toFixed(4);
+          setWalletBalance(`${balanceEth} ETH`);
+          localStorage.setItem("hactiq_web3_balance", `${balanceEth} ETH`);
+          
+          toast.success("Web3 Wallet connected successfully!");
+        }
+      } else {
+        // Simulation mode
+        await new Promise((r) => setTimeout(r, 1200));
+        const mockAddr = "0x71C46E86433E14151673ac246AA38eF3fb293A90";
+        const mockBalance = "3.842 ETH";
+        setWalletAddress(mockAddr);
+        setWalletBalance(mockBalance);
+        localStorage.setItem("hactiq_web3_wallet", mockAddr);
+        localStorage.setItem("hactiq_web3_balance", mockBalance);
+        toast.success("Connected to Web3 (Simulation Mode)!");
+      }
+    } catch (err: any) {
+      console.error(err);
+      toast.error(err.message || "Failed to connect Web3 Wallet");
+    } finally {
+      setIsWalletConnecting(false);
+    }
+  };
+
+  const disconnectWallet = () => {
+    setWalletAddress(null);
+    setWalletBalance("0.00 ETH");
+    localStorage.removeItem("hactiq_web3_wallet");
+    localStorage.removeItem("hactiq_web3_balance");
+    setWalletMenuOpen(false);
+    toast.success("Web3 Wallet disconnected.");
+  };
+
   const notifRef = useRef<HTMLDivElement>(null);
   const coachRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLDivElement>(null);
@@ -248,6 +313,10 @@ export function Layout({ children, title = "Dashboard" }: LayoutProps) {
 
   useClickOutside(searchRef, () => {
     if (searchOpen) setSearchOpen(false);
+  });
+
+  useClickOutside(walletRef, () => {
+    if (walletMenuOpen) setWalletMenuOpen(false);
   });
 
   useEffect(() => {

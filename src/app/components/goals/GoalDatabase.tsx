@@ -16,6 +16,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
 
 export function GoalDatabase() {
   const { goals, deleteGoal, toggleGoal, addGoal, groqApiKey, aiFeaturesConfig, customConfig } = useApp();
@@ -26,6 +28,12 @@ export function GoalDatabase() {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [isDecomposing, setIsDecomposing] = useState<string | null>(null);
   const [editingGoal, setEditingGoal] = useState<Goal | null>(null);
+
+  // Confirmation state
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [confirmTitle, setConfirmTitle] = useState("");
+  const [confirmDesc, setConfirmDesc] = useState("");
+  const [confirmAction, setConfirmAction] = useState<(() => void) | null>(null);
   
   // Pagination
   const [currentPage, setCurrentPage] = useState(1);
@@ -56,11 +64,14 @@ export function GoalDatabase() {
 
   const batchDelete = () => {
     if (selectedIds.length === 0) return;
-    if (window.confirm(`Delete ${selectedIds.length} goals?`)) {
+    setConfirmTitle("Delete Goals");
+    setConfirmDesc(`Are you sure you want to permanently delete the ${selectedIds.length} selected goals? This action cannot be undone.`);
+    setConfirmAction(() => () => {
       selectedIds.forEach(id => deleteGoal(id));
       setSelectedIds([]);
       toast.success("Batch delete successful");
-    }
+    });
+    setConfirmOpen(true);
   };
 
   const handleDecompose = async (goalId: string, title: string, category: string, priority: Priority) => {
@@ -260,6 +271,39 @@ export function GoalDatabase() {
         open={!!editingGoal} 
         onOpenChange={(open) => !open && setEditingGoal(null)} 
       />
+
+      {/* CONFIRMATION DIALOG */}
+      <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+        <DialogContent className="sm:max-w-[400px] bg-card border-border p-6 rounded-2xl flex flex-col gap-4">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-black text-foreground">
+              {confirmTitle}
+            </DialogTitle>
+          </DialogHeader>
+          <p className="text-xs text-muted-foreground leading-relaxed">
+            {confirmDesc}
+          </p>
+          <DialogFooter className="flex gap-2.5 mt-2">
+            <Button
+              variant="outline"
+              onClick={() => setConfirmOpen(false)}
+              className="flex-1 rounded-xl h-10 font-bold"
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                if (confirmAction) confirmAction();
+                setConfirmOpen(false);
+              }}
+              className="flex-1 rounded-xl h-10 font-black bg-destructive hover:bg-destructive/95 text-white"
+            >
+              Confirm
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Layout>
   );
 }

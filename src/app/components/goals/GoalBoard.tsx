@@ -3,6 +3,8 @@ import React, { useState, useMemo, useRef, useEffect } from "react";
 import { Layout } from "../Layout";
 import { useApp, Goal } from "../../store";
 import { EditGoalDialog } from "./EditGoalDialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
 import { 
   Plus, 
   Trash2, 
@@ -99,12 +101,30 @@ export function GoalBoard() {
   const [editingGoal, setEditingGoal] = useState<Goal | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
 
+  // Confirmation state
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [confirmTitle, setConfirmTitle] = useState("");
+  const [confirmDesc, setConfirmDesc] = useState("");
+  const [confirmAction, setConfirmAction] = useState<(() => void) | null>(null);
+
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const dateStr = format(selectedDate, "yyyy-MM-dd");
   
   const dayGoals = useMemo(() => {
     return goals.filter(g => g.date === dateStr);
   }, [goals, dateStr]);
+
+  const handleDeleteRequest = (goalId: string) => {
+    const goal = goals.find(g => g.id === goalId);
+    if (!goal) return;
+    setConfirmTitle("Delete Goal");
+    setConfirmDesc(`Are you sure you want to delete the goal "${goal.title}" permanently? This action cannot be undone.`);
+    setConfirmAction(() => () => {
+      deleteGoal(goalId);
+      toast.success("Goal deleted");
+    });
+    setConfirmOpen(true);
+  };
 
   const moveGoal = (id: string, newStatus: string) => {
     const lastStageId = customConfig.boardStages[customConfig.boardStages.length - 1]?.id;
@@ -335,7 +355,7 @@ export function GoalBoard() {
                     canMoveLeft={idx > 0}
                     canMoveRight={idx < sortedStages.length - 1}
                     onEdit={setEditingGoal}
-                    onDelete={deleteGoal}
+                    onDelete={handleDeleteRequest}
                     onArchive={handleArchive}
                     onMoveToStage={moveGoal}
                     onToggle={toggleGoal}
@@ -374,6 +394,39 @@ export function GoalBoard() {
         open={!!editingGoal} 
         onOpenChange={(open) => !open && setEditingGoal(null)} 
       />
+
+      {/* CONFIRMATION DIALOG */}
+      <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+        <DialogContent className="sm:max-w-[400px] bg-card border-border p-6 rounded-2xl flex flex-col gap-4">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-black text-foreground">
+              {confirmTitle}
+            </DialogTitle>
+          </DialogHeader>
+          <p className="text-xs text-muted-foreground leading-relaxed">
+            {confirmDesc}
+          </p>
+          <DialogFooter className="flex gap-2.5 mt-2">
+            <Button
+              variant="outline"
+              onClick={() => setConfirmOpen(false)}
+              className="flex-1 rounded-xl h-10 font-bold"
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                if (confirmAction) confirmAction();
+                setConfirmOpen(false);
+              }}
+              className="flex-1 rounded-xl h-10 font-black bg-destructive hover:bg-destructive/95 text-white"
+            >
+              Confirm
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Layout>
   );
 }
@@ -720,11 +773,7 @@ function GoalCardInner({
                 )}
                 <DropdownMenuSeparator />
                 {onDelete && (
-                  <DropdownMenuItem variant="destructive" onClick={() => {
-                    if (confirm("Delete this goal permanently?")) {
-                      onDelete(goal.id);
-                    }
-                  }}>
+                  <DropdownMenuItem variant="destructive" onClick={() => onDelete(goal.id)}>
                     <Trash2 className="mr-2 size-3.5" /> Delete
                   </DropdownMenuItem>
                 )}

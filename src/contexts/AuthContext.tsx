@@ -10,7 +10,7 @@ import {
   deleteUser
 } from "firebase/auth";
 import { auth, googleProvider } from "../lib/firebase";
-import { supabase } from "../lib/supabase";
+import { supabase, setSupabaseUserHeader } from "../lib/supabase";
 import { toast } from "sonner";
 
 export interface UserProfile {
@@ -259,6 +259,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
       try {
         if (firebaseUser) {
+          setSupabaseUserHeader(firebaseUser.uid);
           setUid(firebaseUser.uid);
           // Check if unverified and expired
           if (!firebaseUser.emailVerified) {
@@ -311,6 +312,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             console.error("Failed to load or initialize user profile:", err);
           }
         } else {
+          setSupabaseUserHeader(null);
           setUid(null);
           localStorage.removeItem("hactiq_current_user");
           localStorage.removeItem("gt_user_profile");

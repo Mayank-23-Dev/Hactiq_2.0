@@ -11,6 +11,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Calendar } from "@/components/ui/calendar";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 
 const parseDateString = (dateStr: string) => {
   if (!dateStr) return undefined;
@@ -21,6 +22,12 @@ const parseDateString = (dateStr: string) => {
 export function StreakGoals() {
   const { streakGoals, addStreakGoal, updateStreakGoal, deleteStreakGoal, goals, customConfig } = useApp();
   const [showAddModal, setShowAddModal] = useState(false);
+
+  // Confirmation state
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [confirmTitle, setConfirmTitle] = useState("");
+  const [confirmDesc, setConfirmDesc] = useState("");
+  const [confirmAction, setConfirmAction] = useState<(() => void) | null>(null);
   
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState("");
@@ -126,9 +133,15 @@ export function StreakGoals() {
                       </button>
                       <button 
                         onClick={() => {
-                          if(confirm("Delete this streak? Future uncompleted goals will be removed.")) deleteStreakGoal(sg.id);
+                          setConfirmTitle("Delete Streak");
+                          setConfirmDesc(`Are you sure you want to delete the habit streak "${sg.title}"? Future uncompleted goals will be permanently removed.`);
+                          setConfirmAction(() => () => {
+                            deleteStreakGoal(sg.id);
+                            toast.success("Streak deleted");
+                          });
+                          setConfirmOpen(true);
                         }}
-                        className="p-1.5 text-destructive hover:bg-destructive/10 rounded-md transition"
+                        className="p-1.5 text-destructive hover:bg-destructive/10 rounded-md transition cursor-pointer"
                         title="Delete Streak"
                       >
                         <Trash2 size={16} />
@@ -320,6 +333,39 @@ export function StreakGoals() {
         </div>,
         document.body
       )}
+
+      {/* CONFIRMATION DIALOG */}
+      <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+        <DialogContent className="sm:max-w-[400px] bg-card border-border p-6 rounded-2xl flex flex-col gap-4">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-black text-foreground">
+              {confirmTitle}
+            </DialogTitle>
+          </DialogHeader>
+          <p className="text-xs text-muted-foreground leading-relaxed">
+            {confirmDesc}
+          </p>
+          <DialogFooter className="flex gap-2.5 mt-2">
+            <Button
+              variant="outline"
+              onClick={() => setConfirmOpen(false)}
+              className="flex-1 rounded-xl h-10 font-bold"
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                if (confirmAction) confirmAction();
+                setConfirmOpen(false);
+              }}
+              className="flex-1 rounded-xl h-10 font-black bg-destructive hover:bg-destructive/95 text-white"
+            >
+              Confirm
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Layout>
   );
 }

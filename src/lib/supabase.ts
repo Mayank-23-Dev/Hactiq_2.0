@@ -16,3 +16,11 @@ export const supabase = createClient(supabaseUrl || "", supabaseAnonKey || "", {
   }
 });
 
+export const setSupabaseUserHeader = (uid: string | null) => {
+  if (uid) {
+    (supabase as any).rest.headers["x-user-id"] = uid;
+  } else {
+    delete (supabase as any).rest.headers["x-user-id"];
+  }
+};
+
