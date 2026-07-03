@@ -67,7 +67,7 @@ export function Sidebar() {
       >
         {/* Logo and Toggle */}
         <div className={`flex ${!isCollapsed ? "items-center justify-between px-4" : "flex-col items-center gap-3 px-2"} py-4 border-b border-border`}>
-          <img src="/logo.svg" alt="Hactiq Logo" className="w-8 h-8 shrink-0 object-contain invert dark:invert-0" />
+          <img src="/logo.png" alt="Hactiq Logo" className="w-8 h-8 shrink-0 object-contain rounded-lg" />
           {!isCollapsed && (
             <span className="font-semibold text-sidebar-foreground truncate mr-auto ml-2">Hactiq</span>
           )}

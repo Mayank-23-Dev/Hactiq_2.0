@@ -100,6 +100,30 @@ export function GoalBoard() {
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
   const [editingGoal, setEditingGoal] = useState<Goal | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [activeMobileColumn, setActiveMobileColumn] = useState<string | null>(null);
+  const [boardLayout, setBoardLayout] = useState<"spacious" | "compact" | "focused">(() => {
+    return (localStorage.getItem("hactiq_board_layout") as any) || "spacious";
+  });
+  const [isMobile, setIsMobile] = useState(false);
+
+  useEffect(() => {
+    const checkMobile = () => {
+      setIsMobile(window.innerWidth < 1024);
+    };
+    checkMobile();
+    window.addEventListener("resize", checkMobile);
+    return () => window.removeEventListener("resize", checkMobile);
+  }, []);
+
+  useEffect(() => {
+    localStorage.setItem("hactiq_board_layout", boardLayout);
+  }, [boardLayout]);
+
+  useEffect(() => {
+    if (customConfig.boardStages.length > 0 && !activeMobileColumn) {
+      setActiveMobileColumn(customConfig.boardStages[0].id);
+    }
+  }, [customConfig.boardStages, activeMobileColumn]);
 
   // Confirmation state
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -247,10 +271,10 @@ export function GoalBoard() {
     if (!el) return;
 
     const handleWheel = (e: WheelEvent) => {
-      if (e.deltaY !== 0 && (e.shiftKey || Math.abs(e.deltaX) === 0)) {
+      if (e.deltaY !== 0 && (e.ctrlKey || e.shiftKey)) {
         e.preventDefault();
         el.scrollBy({
-          left: e.deltaY * 1.5,
+          left: e.deltaY * 2.5,
           behavior: "auto"
         });
       }
@@ -316,77 +340,243 @@ export function GoalBoard() {
 
             <button 
               onClick={handleGoToToday}
-              className="px-3.5 py-2.5 bg-secondary text-secondary-foreground text-sm font-bold rounded-xl border border-border/80 hover:bg-secondary/80 hover:text-foreground transition active:scale-95 cursor-pointer shadow-xs"
+              className="px-3.5 py-2.5 bg-secondary text-secondary-foreground text-sm font-bold rounded-xl border border-border/80 hover:bg-secondary/80 hover:text-foreground transition active:scale-95 cursor-pointer shadow-xs mr-2"
             >
               Today
             </button>
+
+            {/* Board Layout Mode Selector */}
+            <div className="hidden md:flex items-center border border-border/80 rounded-xl overflow-hidden bg-card shadow-xs">
+              <button
+                onClick={() => setBoardLayout("spacious")}
+                className={cn(
+                  "px-3 py-2.5 text-xs font-bold transition cursor-pointer border-r border-border/80",
+                  boardLayout === "spacious" ? "bg-secondary text-foreground font-extrabold" : "text-muted-foreground hover:text-foreground"
+                )}
+                title="Spacious Layout"
+              >
+                Spacious
+              </button>
+              <button
+                onClick={() => setBoardLayout("compact")}
+                className={cn(
+                  "px-3 py-2.5 text-xs font-bold transition cursor-pointer border-r border-border/80",
+                  boardLayout === "compact" ? "bg-secondary text-foreground font-extrabold" : "text-muted-foreground hover:text-foreground"
+                )}
+                title="Compact Layout"
+              >
+                Compact
+              </button>
+              <button
+                onClick={() => setBoardLayout("focused")}
+                className={cn(
+                  "px-3 py-2.5 text-xs font-bold transition cursor-pointer",
+                  boardLayout === "focused" ? "bg-secondary text-foreground font-extrabold" : "text-muted-foreground hover:text-foreground"
+                )}
+                title="Focused Layout"
+              >
+                Focused
+              </button>
+            </div>
           </div>
         </div>
 
         {/* Board workspace area */}
-        <DndContext 
-          sensors={sensors}
-          collisionDetection={closestCorners} 
-          onDragStart={handleDragStart}
-          onDragEnd={handleDragEnd}
-          onDragCancel={handleDragCancel}
-        >
-          <div 
-            ref={scrollContainerRef}
-            className="flex-1 flex gap-5 overflow-x-auto snap-x snap-mandatory scroll-smooth pb-4 pt-2 -mx-4 px-4 sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] select-none"
+        {isMobile ? (
+          <>
+            {/* Mobile Tab Switcher */}
+            <div className="flex bg-muted/40 p-1.5 rounded-2xl border border-border/60 mb-5 w-full shrink-0 shadow-xs backdrop-blur-xs select-none">
+              {sortedStages.map(stage => {
+                const count = dayGoals.filter(g => g.status === stage.id).length;
+                const isActive = activeMobileColumn === stage.id;
+                return (
+                  <button
+                    key={stage.id}
+                    onClick={() => setActiveMobileColumn(stage.id)}
+                    className={cn(
+                      "flex-1 py-2.5 text-[11px] font-bold rounded-xl transition-all cursor-pointer text-center relative border border-transparent",
+                      isActive 
+                        ? "bg-card text-foreground shadow-sm border-border/40 font-black" 
+                        : "text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    <div className="flex items-center justify-center gap-1.5">
+                      <span className="truncate">{stage.name}</span>
+                      <span className={cn(
+                        "text-[9px] px-2 py-0.5 rounded-full font-extrabold",
+                        isActive ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"
+                      )}>
+                        {count}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div 
+              ref={scrollContainerRef}
+              className="flex-1 flex gap-5 pb-4 pt-2 -mx-4 px-4 sm:-mx-6 sm:px-6 select-none overflow-x-hidden"
+            >
+              {sortedStages.map((stage, idx) => {
+                const columnGoals = dayGoals.filter(g => g.status === stage.id);
+                const isMobileVisible = activeMobileColumn === stage.id;
+                return (
+                  <div 
+                    key={stage.id} 
+                    className={cn(
+                      "snap-center shrink-0 transition-all duration-300 h-full w-full",
+                      isMobileVisible ? "block" : "hidden"
+                    )}
+                  >
+                    <BoardColumn 
+                      title={stage.name} 
+                      goals={columnGoals} 
+                      status={stage.id}
+                      layoutMode="focused"
+                      isMobile={true}
+                      onMove={(id, dir) => {
+                        const nextIdx = idx + (dir === "next" ? 1 : -1);
+                        if (nextIdx >= 0 && nextIdx < sortedStages.length) {
+                          moveGoal(id, sortedStages[nextIdx].id);
+                        }
+                      }}
+                      canMoveLeft={idx > 0}
+                      canMoveRight={idx < sortedStages.length - 1}
+                      onEdit={setEditingGoal}
+                      onDelete={handleDeleteRequest}
+                      onArchive={handleArchive}
+                      onMoveToStage={moveGoal}
+                      onToggle={toggleGoal}
+                      onAdd={() => handleAddNew(stage.id)}
+                      onQuickAdd={handleQuickAdd}
+                      customConfig={customConfig}
+                      streakGoals={streakGoals}
+                      allGoals={goals}
+                      dateStr={dateStr}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          </>
+        ) : (
+          <DndContext 
+            sensors={sensors}
+            collisionDetection={closestCorners} 
+            onDragStart={handleDragStart}
+            onDragEnd={handleDragEnd}
+            onDragCancel={handleDragCancel}
           >
-            {sortedStages.map((stage, idx) => {
-              const columnGoals = dayGoals.filter(g => g.status === stage.id);
-              return (
-                <div 
-                  key={stage.id} 
-                  className="snap-center shrink-0 w-[85vw] sm:w-[calc(50vw-2.5rem)] lg:w-auto lg:flex-1 min-w-[270px] xl:min-w-[300px] h-full"
-                >
-                  <BoardColumn 
-                    title={stage.name} 
-                    goals={columnGoals} 
-                    status={stage.id}
-                    onMove={(id, dir) => {
-                      const nextIdx = idx + (dir === "next" ? 1 : -1);
-                      if (nextIdx >= 0 && nextIdx < sortedStages.length) {
-                        moveGoal(id, sortedStages[nextIdx].id);
-                      }
-                    }}
-                    canMoveLeft={idx > 0}
-                    canMoveRight={idx < sortedStages.length - 1}
-                    onEdit={setEditingGoal}
-                    onDelete={handleDeleteRequest}
-                    onArchive={handleArchive}
-                    onMoveToStage={moveGoal}
-                    onToggle={toggleGoal}
-                    onAdd={() => handleAddNew(stage.id)}
-                    onQuickAdd={handleQuickAdd}
+            {/* Mobile Tab Switcher */}
+            <div className={cn(
+              "bg-muted/40 p-1.5 rounded-2xl border border-border/60 mb-5 w-full shrink-0 shadow-xs backdrop-blur-xs select-none",
+              boardLayout === "focused" ? "flex" : "flex lg:hidden"
+            )}>
+              {sortedStages.map(stage => {
+                const count = dayGoals.filter(g => g.status === stage.id).length;
+                const isActive = activeMobileColumn === stage.id;
+                return (
+                  <button
+                    key={stage.id}
+                    onClick={() => setActiveMobileColumn(stage.id)}
+                    className={cn(
+                      "flex-1 py-2.5 text-[11px] font-bold rounded-xl transition-all cursor-pointer text-center relative border border-transparent",
+                      isActive 
+                        ? "bg-card text-foreground shadow-sm border-border/40 font-black" 
+                        : "text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    <div className="flex items-center justify-center gap-1.5">
+                      <span className="truncate">{stage.name}</span>
+                      <span className={cn(
+                        "text-[9px] px-2 py-0.5 rounded-full font-extrabold",
+                        isActive ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"
+                      )}>
+                        {count}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div 
+              ref={scrollContainerRef}
+              className={cn(
+                "flex-1 flex gap-5 pb-4 pt-2 -mx-4 px-4 sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0 select-none",
+                boardLayout === "spacious" ? "overflow-x-auto lg:snap-x lg:snap-mandatory scroll-smooth" : "overflow-x-hidden"
+              )}
+            >
+              {sortedStages.map((stage, idx) => {
+                const columnGoals = dayGoals.filter(g => g.status === stage.id);
+                const isMobileVisible = activeMobileColumn === stage.id;
+                return (
+                  <div 
+                    key={stage.id} 
+                    className={cn(
+                      "snap-center shrink-0 transition-all duration-300 h-full",
+                      boardLayout === "spacious" && "w-[85vw] sm:w-[calc(50vw-2.5rem)] lg:w-auto lg:flex-1 min-w-[270px] xl:min-w-[300px]",
+                      boardLayout === "compact" && "w-[85vw] sm:w-[calc(50vw-2.5rem)] lg:w-auto lg:flex-1 min-w-[180px]",
+                      boardLayout === "focused" && "w-full",
+                      boardLayout === "focused"
+                        ? (isMobileVisible ? "block" : "hidden")
+                        : (isMobileVisible ? "block lg:block" : "hidden lg:block")
+                    )}
+                  >
+                    <BoardColumn 
+                      title={stage.name} 
+                      goals={columnGoals} 
+                      status={stage.id}
+                      layoutMode={boardLayout}
+                      isMobile={false}
+                      onMove={(id, dir) => {
+                        const nextIdx = idx + (dir === "next" ? 1 : -1);
+                        if (nextIdx >= 0 && nextIdx < sortedStages.length) {
+                          moveGoal(id, sortedStages[nextIdx].id);
+                        }
+                      }}
+                      canMoveLeft={idx > 0}
+                      canMoveRight={idx < sortedStages.length - 1}
+                      onEdit={setEditingGoal}
+                      onDelete={handleDeleteRequest}
+                      onArchive={handleArchive}
+                      onMoveToStage={moveGoal}
+                      onToggle={toggleGoal}
+                      onAdd={() => handleAddNew(stage.id)}
+                      onQuickAdd={handleQuickAdd}
+                      customConfig={customConfig}
+                      streakGoals={streakGoals}
+                      allGoals={goals}
+                      dateStr={dateStr}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* drag-and-drop preview overlay */}
+            <DragOverlay adjustScale={false}>
+              {activeGoal ? (
+                <div className={cn(
+                  "pointer-events-none",
+                  boardLayout === "compact" ? "w-[220px]" : "w-[280px] sm:w-[320px] lg:w-[280px] xl:w-[300px]"
+                )}>
+                  <GoalCardInner
+                    goal={activeGoal}
                     customConfig={customConfig}
+                    isOverlay={true}
+                    layoutMode={boardLayout}
+                    isMobile={false}
                     streakGoals={streakGoals}
-                    allGoals={goals}
+                    goals={goals}
                     dateStr={dateStr}
                   />
                 </div>
-              );
-            })}
-          </div>
-
-          {/* drag-and-drop preview overlay */}
-          <DragOverlay adjustScale={false}>
-            {activeGoal ? (
-              <div className="w-[280px] sm:w-[320px] lg:w-[280px] xl:w-[300px] pointer-events-none">
-                <GoalCardInner
-                  goal={activeGoal}
-                  customConfig={customConfig}
-                  isOverlay={true}
-                  streakGoals={streakGoals}
-                  goals={goals}
-                  dateStr={dateStr}
-                />
-              </div>
-            ) : null}
-          </DragOverlay>
-        </DndContext>
+              ) : null}
+            </DragOverlay>
+          </DndContext>
+        )}
       </div>
 
       <EditGoalDialog 
@@ -435,6 +625,8 @@ function BoardColumn({
   title, 
   goals, 
   status, 
+  layoutMode = "spacious",
+  isMobile = false,
   onMove, 
   onEdit, 
   onDelete, 
@@ -453,6 +645,8 @@ function BoardColumn({
   title: string; 
   goals: Goal[]; 
   status: string;
+  layoutMode?: "spacious" | "compact" | "focused";
+  isMobile?: boolean;
   onMove: (id: string, direction: "prev" | "next") => void;
   onEdit: (g: Goal) => void;
   onDelete: (id: string) => void;
@@ -504,12 +698,21 @@ function BoardColumn({
     }
   };
 
+  const dotColor = 
+    status.toLowerCase().includes("todo") || status.toLowerCase().includes("backlog")
+      ? "bg-slate-400"
+      : status.toLowerCase().includes("progress") || status.toLowerCase().includes("doing")
+        ? "bg-indigo-500 shadow-[0_0_8px_rgba(99,102,241,0.6)]"
+        : status.toLowerCase().includes("done") || status.toLowerCase().includes("completed")
+          ? "bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.6)] animate-pulse"
+          : "bg-primary";
+
   return (
-    <div ref={setNodeRef} className="flex flex-col bg-muted/30 rounded-2xl border border-border h-full overflow-hidden">
+    <div ref={setNodeRef} className="flex flex-col bg-card/30 backdrop-blur-md rounded-2xl border border-border/60 h-full overflow-hidden shadow-xs hover:border-border/80 transition-colors duration-300">
       {/* Column Header */}
       <div className="px-4.5 py-4 border-b border-border/40 bg-card/40 flex justify-between items-center shrink-0 select-none">
-        <div className="flex items-center gap-2">
-          <span className="w-1.5 h-1.5 rounded-full bg-foreground/60" />
+        <div className="flex items-center gap-2.5">
+          <span className={cn("w-2 h-2 rounded-full", dotColor)} />
           <h3 className="font-bold text-sm tracking-tight text-foreground/95">{title}</h3>
           <span className="text-[10px] bg-muted/80 text-muted-foreground px-2 py-0.5 rounded-full font-bold">
             {goals.length}
@@ -542,10 +745,10 @@ function BoardColumn({
             </button>
           </div>
         ) : (
-          <SortableContext items={goalIds} strategy={verticalListSortingStrategy}>
+          isMobile ? (
             <div className="space-y-3 flex-1">
               {goals.map(goal => (
-                <SortableGoalCard
+                <GoalCardInner
                   key={goal.id}
                   goal={goal}
                   onToggle={onToggle}
@@ -554,13 +757,36 @@ function BoardColumn({
                   onArchive={onArchive}
                   onMoveToStage={onMoveToStage}
                   customConfig={customConfig}
+                  layoutMode="focused"
+                  isMobile={true}
                   streakGoals={streakGoals}
                   goals={allGoals}
                   dateStr={dateStr}
                 />
               ))}
             </div>
-          </SortableContext>
+          ) : (
+            <SortableContext items={goalIds} strategy={verticalListSortingStrategy}>
+              <div className="space-y-3 flex-1">
+                {goals.map(goal => (
+                  <SortableGoalCard
+                    key={goal.id}
+                    goal={goal}
+                    onToggle={onToggle}
+                    onEdit={onEdit}
+                    onDelete={onDelete}
+                    onArchive={onArchive}
+                    onMoveToStage={onMoveToStage}
+                    customConfig={customConfig}
+                    layoutMode={layoutMode}
+                    streakGoals={streakGoals}
+                    goals={allGoals}
+                    dateStr={dateStr}
+                  />
+                ))}
+              </div>
+            </SortableContext>
+          )
         )}
 
         {/* Inline Quick Create card */}
@@ -614,6 +840,7 @@ function SortableGoalCard({
   onArchive,
   onMoveToStage, 
   customConfig,
+  layoutMode = "spacious",
   streakGoals,
   goals,
   dateStr
@@ -625,6 +852,7 @@ function SortableGoalCard({
   onArchive: (id: string) => void;
   onMoveToStage: (id: string, stageId: string) => void;
   customConfig: any;
+  layoutMode?: "spacious" | "compact" | "focused";
   streakGoals: any[];
   goals: Goal[];
   dateStr: string;
@@ -653,6 +881,7 @@ function SortableGoalCard({
     >
       <GoalCardInner
         goal={goal}
+        layoutMode={layoutMode}
         customConfig={customConfig}
         isDragging={isDragging}
         onToggle={onToggle}
@@ -673,6 +902,8 @@ function GoalCardInner({
   customConfig,
   isDragging = false,
   isOverlay = false,
+  layoutMode = "spacious",
+  isMobile = false,
   onToggle,
   onEdit,
   onDelete,
@@ -686,6 +917,8 @@ function GoalCardInner({
   customConfig: any;
   isDragging?: boolean;
   isOverlay?: boolean;
+  layoutMode?: "spacious" | "compact" | "focused";
+  isMobile?: boolean;
   onToggle?: (id: string) => void;
   onEdit?: (g: Goal) => void;
   onDelete?: (id: string) => void;
@@ -700,16 +933,32 @@ function GoalCardInner({
   const formattedDate = format(new Date(goal.date + "T00:00:00"), "MMM d");
   const otherStages = customConfig.boardStages.filter((s: any) => s.id !== goal.status);
 
+  const currentStageIdx = customConfig.boardStages.findIndex((s: any) => s.id === goal.status);
+  const prevStage = currentStageIdx > 0 ? customConfig.boardStages[currentStageIdx - 1] : null;
+  const nextStage = currentStageIdx < customConfig.boardStages.length - 1 ? customConfig.boardStages[currentStageIdx + 1] : null;
+
+  // Priority accent borders
+  const priorityBorder = 
+    goal.priority === "high" 
+      ? "border-l-3 border-l-rose-500/80 dark:border-l-rose-500" 
+      : goal.priority === "medium" 
+        ? "border-l-3 border-l-indigo-500/80 dark:border-l-indigo-500" 
+        : "border-l-3 border-l-slate-400/85 dark:border-l-slate-500";
+
+  const isCompact = layoutMode === "compact";
+
   return (
     <div 
       className={cn(
-        "bg-card text-foreground border rounded-xl p-3.5 shadow-xs transition-all duration-200 flex flex-col gap-2.5 group/card select-none text-left w-full",
-        isDragging ? "opacity-30 border-dashed border-muted-foreground/30 bg-muted/20" : "border-border/80 hover:border-foreground/20 dark:hover:border-foreground/30 hover:shadow-sm",
-        isOverlay && "shadow-xl border-foreground/30 scale-[1.02] cursor-grabbing rotate-1"
+        "bg-card/70 text-foreground border shadow-sm transition-all duration-300 flex flex-col group/card select-none text-left w-full hover:-translate-y-1 hover:bg-card relative overflow-hidden backdrop-blur-xs",
+        isCompact ? "p-3 gap-2 rounded-xl" : "p-4 gap-3 rounded-2xl",
+        priorityBorder,
+        isDragging ? "opacity-30 border-dashed border-muted-foreground/30 bg-muted/20" : "border-border/60 hover:border-primary/25 dark:hover:border-primary/20 hover:shadow-[0_8px_30px_rgba(99,102,241,0.06)]",
+        isOverlay && "shadow-2xl border-primary/30 scale-[1.03] cursor-grabbing rotate-1.5 bg-card/95"
       )}
     >
-      <div className="flex items-start justify-between gap-2.5">
-        <div className="flex items-start gap-2.5 min-w-0 flex-1">
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex items-start gap-2 min-w-0 flex-1">
           {onToggle && (
             <button 
               onClick={(e) => { e.stopPropagation(); onToggle(goal.id); }}
@@ -720,14 +969,15 @@ function GoalCardInner({
               )}
             >
               {goal.completed ? (
-                <CheckCircle className="size-4.5 fill-foreground text-background stroke-[2.5]" />
+                <CheckCircle className={cn("fill-foreground text-background stroke-[2.5]", isCompact ? "size-3.5" : "size-4.5")} />
               ) : (
-                <Circle className="size-4.5 stroke-[1.75]" />
+                <Circle className={cn("stroke-[1.75]", isCompact ? "size-3.5" : "size-4.5")} />
               )}
             </button>
           )}
           <h4 className={cn(
-            "text-sm font-semibold tracking-tight leading-snug break-words pr-2 text-foreground/90 group-hover/card:text-foreground", 
+            "tracking-tight leading-snug break-words pr-2 text-foreground/90 group-hover/card:text-foreground", 
+            isCompact ? "text-xs font-bold" : "text-sm font-semibold",
             goal.completed && "line-through opacity-45 font-normal"
           )}>
             {goal.title}
@@ -809,9 +1059,9 @@ function GoalCardInner({
             <span>Progress</span>
             <span>{progress.completed}/{progress.total} ({progress.percent}%)</span>
           </div>
-          <div className="w-full h-1 bg-muted rounded-full overflow-hidden">
+          <div className="w-full h-1.5 bg-muted rounded-full overflow-hidden">
             <div 
-              className="h-full bg-foreground transition-all duration-300"
+              className="h-full bg-gradient-to-r from-indigo-500 to-purple-500 transition-all duration-500 rounded-full"
               style={{ width: `${progress.percent}%` }}
             />
           </div>
@@ -825,6 +1075,34 @@ function GoalCardInner({
           {formattedDate}
         </span>
       </div>
+
+      {/* Mobile Stage Quick Move Controls */}
+      {isMobile && (onMoveToStage || onToggle) && (
+        <div className="flex items-center justify-between gap-2 mt-2 pt-2 border-t border-border/30 w-full">
+          {prevStage ? (
+            <button
+              onClick={(e) => { e.stopPropagation(); onMoveToStage?.(goal.id, prevStage.id); }}
+              className="flex items-center gap-1 text-[10px] font-extrabold text-muted-foreground hover:text-foreground bg-muted/60 hover:bg-muted/80 px-2.5 py-1.5 rounded-lg active:scale-95 transition cursor-pointer"
+            >
+              <ChevronLeft size={10} /> {prevStage.name}
+            </button>
+          ) : <div />}
+
+          {nextStage ? (
+            <button
+              onClick={(e) => { e.stopPropagation(); onMoveToStage?.(goal.id, nextStage.id); }}
+              className="flex items-center gap-1 text-[10px] font-extrabold text-primary bg-primary/10 hover:bg-primary/20 px-2.5 py-1.5 rounded-lg active:scale-95 transition cursor-pointer"
+            >
+              {nextStage.name} <ChevronRight size={10} />
+            </button>
+          ) : (
+            <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-extrabold flex items-center gap-1 py-1">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              Completed
+            </span>
+          )}
+        </div>
+      )}
     </div>
   );
 }

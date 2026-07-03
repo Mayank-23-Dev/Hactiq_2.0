@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router";
 import { Plus, CheckSquare, Calendar, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
-import { useApp } from "../store";
+import { useApp, getLocalDateString } from "../store";
 import { Layout } from "./Layout";
 
 const COLORS = [
@@ -50,7 +50,7 @@ export function TodayDashboard() {
         <div className="mb-8 flex items-center justify-between">
           <div>
             <h2 className="text-foreground mb-1">{getGreeting()}, {userProfile.name}</h2>
-            <p className="text-sm text-muted-foreground font-medium">You have {tasks.filter(t => t.dueDate && t.dueDate <= new Date().toISOString().split("T")[0]).length} overdue tasks across your boards.</p>
+            <p className="text-sm text-muted-foreground font-medium">You have {tasks.filter(t => t.dueDate && t.dueDate <= getLocalDateString()).length} overdue tasks across your boards.</p>
           </div>
         </div>
 

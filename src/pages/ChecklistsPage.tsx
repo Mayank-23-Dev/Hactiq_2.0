@@ -1,7 +1,7 @@
 // src/pages/ChecklistsPage.tsx
 import React, { useState } from "react";
 import { Layout } from "../app/components/Layout";
-import { useApp, Checklist, ChecklistItem } from "../app/store";
+import { useApp, Checklist, ChecklistItem, getLocalDateString } from "../app/store";
 import { Plus, Trash2, Edit2, Calendar, X, CheckCircle, Circle, ListChecks } from "lucide-react";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
@@ -50,7 +50,7 @@ export function ChecklistsPage() {
     const cleanedItems = items.filter(item => item.text.trim() !== "");
     
     // Automatically set/fetch today's date YYYY-MM-DD
-    const autoDate = editingChecklist?.dueDate || new Date().toISOString().split("T")[0];
+    const autoDate = editingChecklist?.dueDate || getLocalDateString();
 
     if (editingChecklist) {
       updateChecklist(editingChecklist.id, {

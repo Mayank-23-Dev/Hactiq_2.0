@@ -167,7 +167,7 @@ export function Dashboard() {
                 {getGreeting()}, <span className="bg-linear-to-r from-primary to-accent bg-clip-text text-transparent">{userProfile?.name || "Dev"}</span>
               </h2>
               <p className="text-sm text-muted-foreground leading-relaxed">
-                Welcome back! You have <span className="text-destructive font-semibold">{tasks.filter(t => t && t.dueDate && t.dueDate <= new Date().toISOString().split("T")[0]).length} overdue tasks</span> across your workspaces. 
+                Welcome back! You have <span className="text-destructive font-semibold">{tasks.filter(t => t && t.dueDate && t.dueDate <= getLocalDateString()).length} overdue tasks</span> across your workspaces. 
                 {weeklyCompletionRate > 0 && (
                   <span> You completed <strong className="text-foreground">{weeklyCompletionRate}%</strong> of your tasks this week. Keep up the great work!</span>
                 )}

@@ -47,11 +47,13 @@ function SidebarInner({
       {/* Logo and Toggle/Close */}
       <div className={`flex ${(!isMobile && !isCollapsed) || isMobile ? "items-center justify-between px-4" : "flex-col items-center gap-3 px-2"} py-4 border-b border-border`}>
         <div className="flex items-center gap-2">
-          <img src="/logo.svg" alt="Hactiq Logo" className="w-8 h-8 shrink-0 object-contain invert dark:invert-0" />
+          <img src="/logo.png" alt="Hactiq Logo" className="w-8 h-8 shrink-0 object-contain rounded-lg" />
           {((!isMobile && !isCollapsed) || isMobile) && (
-            <div className="flex items-center gap-1.5 mr-auto ml-2">
+            <div className="flex items-center gap-2 mr-auto ml-2">
               <span className="font-semibold text-sidebar-foreground truncate">Hactiq</span>
-              <span className="text-[9px] bg-primary/20 text-primary border border-primary/30 px-1.5 py-0.5 rounded font-black tracking-wider animate-pulse">3.0</span>
+              <span className="text-[9px] font-black bg-foreground text-background px-1.5 py-0.5 rounded-md tracking-wider select-none">
+                3.0
+              </span>
             </div>
           )}
         </div>

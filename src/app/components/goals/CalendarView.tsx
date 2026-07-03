@@ -20,6 +20,13 @@ export function CalendarView() {
   const nextMonth = () => setCurrentDate(addMonths(currentDate, 1));
   const goToToday = () => setCurrentDate(new Date());
 
+  const handleEditGoalClick = (g: Goal) => {
+    setSelectedDay(null);
+    setTimeout(() => {
+      setEditingGoal(g);
+    }, 150);
+  };
+
   const monthStart = startOfMonth(currentDate);
   const monthEnd = endOfMonth(monthStart);
   const startDate = startOfWeek(monthStart);
@@ -69,7 +76,20 @@ export function CalendarView() {
               
               let statusClass = "";
               if (dGoals.length > 0) {
-                statusClass = dGoals.every(g => g.completed) ? "bg-green-500/10 dark:bg-green-500/20" : "bg-red-500/10 dark:bg-red-500/20";
+                const completedCount = dGoals.filter(g => g.completed).length;
+                const ratio = completedCount / dGoals.length;
+                
+                if (ratio === 0) {
+                  statusClass = "bg-red-500/10 dark:bg-red-500/20 border-red-500/20";
+                } else if (ratio === 1) {
+                  statusClass = "bg-emerald-600/20 dark:bg-emerald-500/25 border-emerald-500/35";
+                } else if (ratio >= 0.7) {
+                  statusClass = "bg-emerald-500/15 dark:bg-emerald-500/20 border-emerald-500/25";
+                } else if (ratio >= 0.4) {
+                  statusClass = "bg-green-500/10 dark:bg-green-500/15 border-green-500/20";
+                } else {
+                  statusClass = "bg-green-500/5 dark:bg-green-500/10 border-green-500/10";
+                }
               }
 
               return (
@@ -86,7 +106,7 @@ export function CalendarView() {
                   )}
                   <div className="mt-1 flex gap-0.5 flex-wrap">
                     {dGoals.map(g => (
-                      <div key={g.id} className={`w-1.5 h-1.5 rounded-full ${g.completed ? "bg-green-500" : "bg-red-400"}`} />
+                      <div key={g.id} className={`w-1.5 h-1.5 rounded-full ${g.completed ? "bg-emerald-500" : "bg-red-500"}`} />
                     ))}
                   </div>
                 </div>
@@ -121,7 +141,7 @@ export function CalendarView() {
                     <span className={g.completed ? "line-through text-muted-foreground" : "font-medium"}>{g.title}</span>
                     <div className="flex items-center gap-2">
                       <PriorityBadge priorityId={g.priority} customConfig={customConfig} />
-                      <button onClick={() => setEditingGoal(g)} className="p-1.5 text-muted-foreground hover:bg-accent rounded-md md:opacity-0 md:group-hover:opacity-100 transition-opacity" title="Edit Goal">
+                      <button onClick={() => handleEditGoalClick(g)} className="p-1.5 text-muted-foreground hover:bg-accent rounded-md md:opacity-0 md:group-hover:opacity-100 transition-opacity" title="Edit Goal">
                         <Edit2 size={14} />
                       </button>
                     </div>

@@ -130,7 +130,7 @@ export default function LandingPage() {
         <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3 cursor-pointer" onClick={() => navigate("/")}>
             <div className="w-8 h-8 flex items-center justify-center bg-transparent">
-              <img src="/logo.svg" alt="Hactiq Logo" className="w-8 h-8 object-contain invert dark:invert-0" />
+              <img src="/logo.png" alt="Hactiq Logo" className="w-8 h-8 object-contain rounded-lg" />
             </div>
             <span className="font-display font-bold tracking-tight text-lg text-foreground">Hactiq</span>
           </div>

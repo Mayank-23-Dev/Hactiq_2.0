@@ -7,6 +7,13 @@ import { supabase } from "../lib/supabase";
 import { auth } from "../lib/firebase";
 import { useRealtimeTable } from "../hooks/useRealtimeTable";
 
+export const getLocalDateString = (date = new Date()) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+};
+
 export type Priority = string;
 
 export interface Goal {
@@ -287,8 +294,8 @@ const initialActivity: ActivityItem[] = [
   { id: "a5", text: 'Assigned "Memory leak in dashboard" to AC', time: "Yesterday", boardName: "Bug Tracker" },
 ];
 
-const todayStr = new Date().toISOString().split("T")[0];
-const yesterdayStr = new Date(Date.now() - 86400000).toISOString().split("T")[0];
+const todayStr = getLocalDateString();
+const yesterdayStr = getLocalDateString(subDays(new Date(), 1));
 
 const initialGoals: Goal[] = [
   { id: "g1", title: "Morning Exercise", category: "Health", priority: "high", completed: true, date: todayStr, notes: "Felt great!", status: "done" },
@@ -868,7 +875,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const createBoard = useCallback((name: string, description: string, color: string) => {
     const userId = auth.currentUser?.uid;
     const id = `b${Date.now()}`;
-    const lastMod = new Date().toISOString().split("T")[0];
+    const lastMod = getLocalDateString();
     const newBoard: Board = { id, name, description, color, lastModified: lastMod };
 
     const col1Id = `c${Date.now()}1`;
@@ -1561,7 +1568,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const deleteStreakGoal = useCallback((id: string) => {
     setStreakGoals(prev => prev.filter(sg => sg.id !== id));
-    const todayStr = new Date().toISOString().split("T")[0];
+    const todayStr = getLocalDateString();
     setGoals(prev => prev.filter(g => !(g.streakId === id && g.date >= todayStr && !g.completed)));
 
     if (isAuthenticated) {

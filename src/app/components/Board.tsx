@@ -7,7 +7,7 @@ import {
 import { toast } from "sonner";
 import { DndProvider, useDrag, useDrop } from "react-dnd";
 import { HTML5Backend } from "react-dnd-html5-backend";
-import { useApp, Task, Priority } from "../store";
+import { useApp, Task, Priority, getLocalDateString } from "../store";
 import { TaskDetail } from "./TaskDetail";
 import { Layout } from "./Layout";
 
@@ -36,7 +36,7 @@ function TaskCard({ task, onClick }: { task: Task; onClick: () => void }) {
   drag(ref);
 
   const pc = PRIORITY_CONFIG[task.priority];
-  const today = new Date().toISOString().split("T")[0];
+  const today = getLocalDateString();
   const isOverdue = task.dueDate && task.dueDate < today;
 
   return (
