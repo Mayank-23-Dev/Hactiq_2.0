@@ -6,7 +6,7 @@ import {
   PlusCircle, Wand, Activity, Zap, Trash2, Edit2, 
   CheckCircle, Circle, StickyNote, ArrowRight,
   Bot, Mic, MicOff, AlertTriangle, Sparkles, Repeat,
-  ArrowLeft, CheckSquare, Square, X
+  ArrowLeft, CheckSquare, Square, X, Calendar as CalendarIcon
 } from "lucide-react";
 import { toast } from "sonner";
 import { format, subDays } from "date-fns";
@@ -15,6 +15,8 @@ import {
   predictStreakBreak, generateReflection 
 } from "../../../lib/groq";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Calendar } from "@/components/ui/calendar";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { EditGoalDialog } from "./EditGoalDialog";
 
 import { PriorityBadge } from "./Shared";
@@ -57,7 +59,10 @@ export function GoalTracker() {
   const [isCategorizing, setIsCategorizing] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [briefing, setBriefing] = useState<string | null>(null);
+  const [isLoadingBriefing, setIsLoadingBriefing] = useState(false);
   const [streakRisk, setStreakRisk] = useState<number | null>(null);
+  const [dateOption, setDateOption] = useState<"today" | "tomorrow" | "custom">("today");
+  const [customDate, setCustomDate] = useState("");
 
   const todayStr = format(new Date(), "yyyy-MM-dd");
   const todaysGoals = goals.filter(g => g.date === todayStr);
@@ -98,12 +103,15 @@ export function GoalTracker() {
   useEffect(() => {
     if (groqApiKey && aiFeaturesConfig.dailyBriefing) {
       const fetchBriefing = async () => {
+        setIsLoadingBriefing(true);
         try {
           const recentGoals = goals.filter(g => g.date >= format(subDays(new Date(), 7), "yyyy-MM-dd"));
           const b = await generateBriefing(recentGoals, dailyMetadata, groqApiKey);
           setBriefing(b);
         } catch (e) {
           console.error("Failed to generate briefing", e);
+        } finally {
+          setIsLoadingBriefing(false);
         }
       };
       fetchBriefing();
@@ -199,17 +207,29 @@ export function GoalTracker() {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
+
+    let targetDate = todayStr;
+    if (dateOption === "tomorrow") {
+      const tomorrow = new Date();
+      tomorrow.setDate(tomorrow.getDate() + 1);
+      targetDate = format(tomorrow, "yyyy-MM-dd");
+    } else if (dateOption === "custom" && customDate) {
+      targetDate = customDate;
+    }
+
     addGoal({
       title,
       category,
       priority,
       notes,
       completed: false,
-      date: todayStr,
+      date: targetDate,
       status: "todo"
     });
     setTitle("");
     setNotes("");
+    setDateOption("today");
+    setCustomDate("");
     toast.success("Goal added!");
   };
 
@@ -289,17 +309,6 @@ export function GoalTracker() {
               <p className="text-sm text-destructive/80">
                 AI predicts a {streakRisk}% chance you might miss your goals tomorrow based on your current energy levels and historical patterns. Consider setting lighter goals!
               </p>
-            </div>
-          </div>
-        )}
-
-        {/* 3. Daily AI Briefing */}
-        {briefing && (
-          <div className="mb-8 p-5 rounded-xl border border-primary/20 bg-primary/5 flex items-start gap-4">
-            <div className="p-2 bg-primary/10 rounded-full text-primary shrink-0"><Bot size={24} /></div>
-            <div>
-              <h3 className="font-semibold text-primary mb-1">Your Daily AI Briefing</h3>
-              <p className="text-sm text-foreground/80 leading-relaxed">{briefing}</p>
             </div>
           </div>
         )}
@@ -395,6 +404,47 @@ export function GoalTracker() {
                   </div>
                 </div>
                 <div>
+                  <label className="block text-sm font-medium mb-1">Target Date</label>
+                  <Select value={dateOption} onValueChange={(val: any) => setDateOption(val)}>
+                    <SelectTrigger className="w-full">
+                      <SelectValue placeholder="Select target date" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="today">Today ({format(new Date(), "MMM d")})</SelectItem>
+                      <SelectItem value="tomorrow">Tomorrow ({format(new Date(Date.now() + 86400000), "MMM d")})</SelectItem>
+                      <SelectItem value="custom">Pick Specific Date...</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                {dateOption === "custom" && (
+                  <div className="animate-in fade-in slide-in-from-top-1 duration-150 space-y-1">
+                    <label className="block text-sm font-medium">Choose Date</label>
+                    <Popover>
+                      <PopoverTrigger asChild>
+                        <button
+                          type="button"
+                          className="w-full px-3 py-2 bg-background border border-input rounded-lg outline-none text-foreground text-sm text-left flex items-center justify-between cursor-pointer"
+                        >
+                          <span className="truncate">{customDate ? format(new Date(customDate + "T00:00:00"), "PPP") : "Select a date..."}</span>
+                          <CalendarIcon className="h-4 w-4 text-muted-foreground shrink-0" />
+                        </button>
+                      </PopoverTrigger>
+                      <PopoverContent className="w-auto p-0" align="start">
+                        <Calendar
+                          mode="single"
+                          selected={customDate ? new Date(customDate + "T00:00:00") : undefined}
+                          onSelect={(date) => {
+                            if (date) {
+                              setCustomDate(format(date, "yyyy-MM-dd"));
+                            }
+                          }}
+                          initialFocus
+                        />
+                      </PopoverContent>
+                    </Popover>
+                  </div>
+                )}
+                <div>
                   <label className="block text-sm font-medium mb-1">Notes (Optional)</label>
                   <textarea 
                     value={notes}
@@ -455,8 +505,8 @@ export function GoalTracker() {
             </div>
           </div>
 
-          {/* Right Column: Goals List */}
-          <div className="lg:col-span-2">
+          {/* Right Column: Goals List & AI Briefing */}
+          <div className="lg:col-span-2 space-y-8">
             <div className="bg-card p-6 rounded-xl shadow-sm border border-border min-h-[400px]">
               <div className="flex justify-between items-center mb-6">
                 <h2 className="text-xl font-bold">Today's Goals</h2>
@@ -473,15 +523,15 @@ export function GoalTracker() {
                   todaysGoals.map(goal => (
                     <div 
                       key={goal.id} 
-                      className="group flex items-center justify-between p-4 rounded-xl border border-border hover:border-primary/30 hover:bg-accent/50 transition duration-200"
+                      className="group flex items-center justify-between p-4 rounded-xl border border-border hover:border-primary/30 hover:bg-accent/50 transition duration-200 gap-4 min-w-0"
                     >
-                      <div className="flex items-center gap-4">
-                        <button onClick={() => handleToggleGoal(goal)} className="text-primary hover:scale-110 transition">
+                      <div className="flex items-center gap-4 min-w-0 flex-1">
+                        <button onClick={() => handleToggleGoal(goal)} className="text-primary hover:scale-110 transition shrink-0">
                           {goal.completed ? <CheckCircle size={24} /> : <Circle size={24} />}
                         </button>
-                        <div>
-                          <h3 className={`font-semibold ${goal.completed ? "line-through opacity-50" : ""}`}>{goal.title}</h3>
-                          <div className="flex items-center gap-2 mt-1">
+                        <div className="min-w-0 flex-1">
+                          <h3 className={`font-semibold truncate ${goal.completed ? "line-through opacity-50" : ""}`} title={goal.title}>{goal.title}</h3>
+                          <div className="flex items-center gap-2 mt-1 flex-wrap">
                             <PriorityBadge priorityId={goal.priority} customConfig={customConfig} />
                             <span className="text-xs text-muted-foreground font-medium">{goal.category}</span>
                             {goal.streakId && (
@@ -506,6 +556,31 @@ export function GoalTracker() {
                 )}
               </div>
             </div>
+
+            {/* Daily AI Briefing */}
+            {isLoadingBriefing ? (
+              <div className="p-5 rounded-xl border border-primary/20 bg-primary/5 animate-pulse flex items-start gap-4">
+                <div className="p-2 bg-primary/10 rounded-full text-primary shrink-0 w-10 h-10 flex items-center justify-center">
+                  <Bot size={24} className="opacity-50" />
+                </div>
+                <div className="flex-1 space-y-3 pt-2">
+                  <div className="h-4 bg-primary/20 rounded w-1/4" />
+                  <div className="space-y-2">
+                    <div className="h-3 bg-primary/10 rounded w-full" />
+                    <div className="h-3 bg-primary/10 rounded w-5/6" />
+                    <div className="h-3 bg-primary/10 rounded w-4/5" />
+                  </div>
+                </div>
+              </div>
+            ) : briefing ? (
+              <div className="p-5 rounded-xl border border-primary/20 bg-primary/5 flex items-start gap-4 transition-all duration-300 animate-in fade-in slide-in-from-bottom-2">
+                <div className="p-2 bg-primary/10 rounded-full text-primary shrink-0"><Bot size={24} /></div>
+                <div>
+                  <h3 className="font-semibold text-primary mb-1">Your Daily AI Briefing</h3>
+                  <p className="text-sm text-foreground/80 leading-relaxed">{briefing}</p>
+                </div>
+              </div>
+            ) : null}
           </div>
         </div>
       </div>

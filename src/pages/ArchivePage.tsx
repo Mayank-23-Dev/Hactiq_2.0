@@ -16,6 +16,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { Checkbox } from "@/components/ui/checkbox";
 
 export default function ArchivePage() {
   const { goals, deleteGoal, toggleGoal, addGoal, groqApiKey, aiFeaturesConfig, customConfig } = useApp();
@@ -110,7 +111,7 @@ export default function ArchivePage() {
         </div>
 
         {/* Filters */}
-        <div className="bg-card p-4 rounded-xl shadow-sm border border-border mb-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 shrink-0">
+        <div className="bg-card/75 border border-border backdrop-blur-md p-4 rounded-2xl shadow-xl hover:border-primary/30 hover:shadow-[0_8px_30px_rgba(99,102,241,0.05)] transition-all duration-300 mb-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 shrink-0">
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={16} />
             <input 
@@ -155,17 +156,15 @@ export default function ArchivePage() {
           </Select>
         </div>
 
-        <div className="bg-card rounded-xl shadow-sm border border-border flex-1 flex flex-col overflow-hidden">
+        <div className="bg-card/75 border border-border backdrop-blur-md rounded-2xl shadow-2xl flex-1 flex flex-col overflow-hidden hover:border-primary/20 hover:shadow-[0_12px_40px_rgba(99,102,241,0.06)] transition-all duration-300">
           <div className="overflow-x-auto flex-1">
             <Table>
               <TableHeader className="bg-accent/30 sticky top-0 z-10">
                 <TableRow>
                   <TableHead className="w-12">
-                    <input 
-                      type="checkbox" 
+                    <Checkbox 
                       checked={selectedIds.length === currentGoals.length && currentGoals.length > 0}
-                      onChange={toggleSelectAll}
-                      className="rounded border-input text-primary focus:ring-primary cursor-pointer"
+                      onCheckedChange={toggleSelectAll}
                     />
                   </TableHead>
                   <TableHead>Date</TableHead>
@@ -187,11 +186,9 @@ export default function ArchivePage() {
                   currentGoals.map(g => (
                     <TableRow key={g.id} className="group cursor-default">
                       <TableCell>
-                        <input 
-                          type="checkbox" 
+                        <Checkbox 
                           checked={selectedIds.includes(g.id)}
-                          onChange={() => toggleSelect(g.id)}
-                          className="rounded border-input text-primary focus:ring-primary cursor-pointer"
+                          onCheckedChange={() => toggleSelect(g.id)}
                         />
                       </TableCell>
                       <TableCell className="text-muted-foreground whitespace-nowrap">{g.date}</TableCell>

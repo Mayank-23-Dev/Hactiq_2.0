@@ -57,6 +57,21 @@ export interface DayMetadata {
   energy?: string;
 }
 
+export interface ChecklistItem {
+  id: string;
+  text: string;
+  done: boolean;
+}
+
+export interface Checklist {
+  id: string;
+  title: string;
+  dueDate: string; // YYYY-MM-DD
+  assignee: string;
+  items: ChecklistItem[];
+  createdAt: string;
+}
+
 export interface UserProfile {
   name: string;
   email: string;
@@ -89,7 +104,10 @@ export type ActivityType =
   | 'board_created'
   | 'goal_edited'
   | 'carried_forward'
-  | 'goal_archived';
+  | 'goal_archived'
+  | 'checklist_created'
+  | 'checklist_updated'
+  | 'checklist_deleted';
 
 export interface Activity {
   id: string;
@@ -318,6 +336,7 @@ export interface AppState {
   customConfig: CustomConfig;
   userProfile: UserProfile;
   activities: Activity[];
+  checklists: Checklist[];
 }
 
 export interface AppContextValue extends AppState {
@@ -348,6 +367,10 @@ export interface AppContextValue extends AppState {
   updateTemplate: (id: string, name: string, description: string, items: { title: string; category: string; priority: string; notes: string }[]) => void;
   deleteTemplate: (id: string) => void;
   setDayMetadata: (date: string, metadata: Partial<DayMetadata>) => void;
+  // Checklists
+  addChecklist: (checklist: Omit<Checklist, "id" | "createdAt">) => void;
+  updateChecklist: (id: string, updates: Partial<Checklist>) => void;
+  deleteChecklist: (id: string) => void;
   // AI Config
   setGroqApiKey: (key: string) => void;
   toggleAiFeature: (featureKey: string, enabled: boolean) => void;
@@ -357,6 +380,8 @@ export interface AppContextValue extends AppState {
   // Activity Logging System Actions
   addActivity: (activity: Omit<Activity, 'id' | 'timestamp' | 'userId' | 'read'>) => void;
   markAllActivitiesAsRead: () => void;
+  markActivityRead: (id: string) => void;
+  deleteActivity: (id: string) => void;
   isLoadingData: boolean;
 }
 
@@ -473,6 +498,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         customDays: sg.custom_days || [],
         active: sg.active,
         createdAt: sg.created_at
+      })
+    }
+  );
+
+  const { data: checklists, setData: setChecklists, isLoading: isLoadingChecklists } = useRealtimeTable<Checklist>(
+    "checklists",
+    uid,
+    {
+      guestData: safeParse("gt_checklists", []),
+      mapRow: (c: any) => ({
+        id: c.id,
+        title: c.title,
+        dueDate: c.due_date,
+        assignee: c.assignee || "",
+        items: c.items || [],
+        createdAt: c.created_at
       })
     }
   );
@@ -676,26 +717,26 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       isLoadingTemplateItems ||
       isLoadingMetadata ||
       isLoadingActivities ||
-      isLoadingPrefs
+      isLoadingPrefs ||
+      isLoadingChecklists
     );
 
-  // Local storage synchronization for offline / guest use
+  // Local storage synchronization for instant loading cache
   useEffect(() => {
-    if (!isAuthenticated) {
-      localStorage.setItem("gt_boards", JSON.stringify(boards));
-      localStorage.setItem("gt_columns", JSON.stringify(columns));
-      localStorage.setItem("gt_tasks", JSON.stringify(tasks));
-      localStorage.setItem("gt_activity", JSON.stringify(activity));
-      localStorage.setItem("gt_goals", JSON.stringify(goals));
-      localStorage.setItem("gt_streak_goals", JSON.stringify(streakGoals));
-      localStorage.setItem("gt_templates", JSON.stringify(templates));
-      localStorage.setItem("gt_metadata", JSON.stringify(dailyMetadata));
-      localStorage.setItem("gt_groq_api_key", JSON.stringify(groqApiKey));
-      localStorage.setItem("gt_ai_features", JSON.stringify(aiFeaturesConfig));
-      localStorage.setItem("gt_custom_config", JSON.stringify(customConfig));
-      localStorage.setItem("gt_activities", JSON.stringify(activities));
-    }
-  }, [boards, columns, tasks, activity, goals, streakGoals, templates, dailyMetadata, groqApiKey, aiFeaturesConfig, customConfig, activities, isAuthenticated]);
+    localStorage.setItem("gt_boards", JSON.stringify(boards));
+    localStorage.setItem("gt_columns", JSON.stringify(columns));
+    localStorage.setItem("gt_tasks", JSON.stringify(tasks));
+    localStorage.setItem("gt_activity", JSON.stringify(activity));
+    localStorage.setItem("gt_goals", JSON.stringify(goals));
+    localStorage.setItem("gt_streak_goals", JSON.stringify(streakGoals));
+    localStorage.setItem("gt_templates", JSON.stringify(templates));
+    localStorage.setItem("gt_metadata", JSON.stringify(dailyMetadata));
+    localStorage.setItem("gt_groq_api_key", JSON.stringify(groqApiKey));
+    localStorage.setItem("gt_ai_features", JSON.stringify(aiFeaturesConfig));
+    localStorage.setItem("gt_custom_config", JSON.stringify(customConfig));
+    localStorage.setItem("gt_activities", JSON.stringify(activities));
+    localStorage.setItem("gt_checklists", JSON.stringify(checklists));
+  }, [boards, columns, tasks, activity, goals, streakGoals, templates, dailyMetadata, groqApiKey, aiFeaturesConfig, customConfig, activities, checklists]);
   
   const { theme: nextTheme, setTheme: setNextTheme } = useTheme();
 
@@ -794,6 +835,32 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         .eq("read", false)
         .then(({ error }) => {
           if (error) console.error("Error marking database activities as read:", error);
+        });
+    }
+  }, [isAuthenticated]);
+
+  const markActivityRead = useCallback((id: string) => {
+    setActivities(prev => prev.map(a => a.id === id ? { ...a, read: true } : a));
+    const userId = auth.currentUser?.uid;
+    if (userId && isAuthenticated) {
+      supabase.from("activities")
+        .update({ read: true })
+        .eq("id", id)
+        .then(({ error }) => {
+          if (error) console.error("Error marking database activity as read:", error);
+        });
+    }
+  }, [isAuthenticated]);
+
+  const deleteActivity = useCallback((id: string) => {
+    setActivities(prev => prev.filter(a => a.id !== id));
+    const userId = auth.currentUser?.uid;
+    if (userId && isAuthenticated) {
+      supabase.from("activities")
+        .delete()
+        .eq("id", id)
+        .then(({ error }) => {
+          if (error) console.error("Error deleting database activity:", error);
         });
     }
   }, [isAuthenticated]);
@@ -1360,6 +1427,86 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return newGoals;
   }, []);
 
+  const addChecklist = useCallback((checklist: Omit<Checklist, "id" | "createdAt">) => {
+    const userId = auth.currentUser?.uid;
+    const newId = `ch_${Date.now()}_${Math.random().toString(36).substr(2,9)}`;
+    const newChecklist: Checklist = {
+      ...checklist,
+      id: newId,
+      createdAt: new Date().toISOString()
+    };
+    setChecklists(prev => [newChecklist, ...prev]);
+
+    if (userId && isAuthenticated) {
+      supabase.from("checklists").insert({
+        id: newId,
+        user_id: userId,
+        title: checklist.title,
+        due_date: checklist.dueDate,
+        assignee: checklist.assignee,
+        items: checklist.items,
+        created_at: newChecklist.createdAt
+      }).then(({ error }) => {
+        if (error) console.error("Error saving checklist in database:", error);
+      });
+    }
+
+    addActivity({
+      type: 'checklist_created',
+      message: `Created checklist '${checklist.title}'`,
+      goalTitle: checklist.title
+    });
+  }, [addActivity, isAuthenticated, setChecklists]);
+
+  const updateChecklist = useCallback((id: string, updates: Partial<Checklist>) => {
+    setChecklists(prev => prev.map(c => {
+      if (c.id === id) {
+        const updated = { ...c, ...updates };
+
+        if (isAuthenticated) {
+          supabase.from("checklists").update({
+            title: updated.title,
+            due_date: updated.dueDate,
+            assignee: updated.assignee,
+            items: updated.items
+          }).eq("id", id).then(({ error }) => {
+            if (error) console.error("Error updating checklist in database:", error);
+          });
+        }
+
+        // Log activity for checklist item completion or other edits
+        addActivity({
+          type: 'checklist_updated',
+          message: `Updated checklist '${updated.title}'`,
+          goalTitle: updated.title
+        });
+
+        return updated;
+      }
+      return c;
+    }));
+  }, [addActivity, isAuthenticated, setChecklists]);
+
+  const deleteChecklist = useCallback((id: string) => {
+    setChecklists(prev => {
+      const c = prev.find(x => x.id === id);
+      if (c) {
+        if (isAuthenticated) {
+          supabase.from("checklists").delete().eq("id", id).then(({ error }) => {
+            if (error) console.error("Error deleting checklist from database:", error);
+          });
+        }
+
+        addActivity({
+          type: 'checklist_deleted',
+          message: `Deleted checklist '${c.title}'`,
+          goalTitle: c.title
+        });
+      }
+      return prev.filter(x => x.id !== id);
+    });
+  }, [addActivity, isAuthenticated, setChecklists]);
+
   const addStreakGoal = useCallback((streakGoal: Omit<StreakGoal, "id" | "createdAt">) => {
     const userId = auth.currentUser?.uid;
     const newId = `sg${Date.now()}`;
@@ -1571,15 +1718,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <AppContext.Provider value={{
-      boards, columns, tasks, activity, theme,
+      boards, columns, tasks, activity, theme, checklists,
       createBoard, deleteBoard, createTask, updateTask, deleteTask, moveTask,
       updateColumn, deleteColumn, setTheme, getAvatarColor, avatarColors: avatarColorMap,
       goals, streakGoals, templates, dailyMetadata, groqApiKey, aiFeaturesConfig, customConfig,
       addGoal, updateGoal, deleteGoal, toggleGoal, carryForwardGoal, addTemplate, updateTemplate, deleteTemplate, setDayMetadata,
       addStreakGoal, updateStreakGoal, deleteStreakGoal, regenerateAllStreakGoals, generateMissingStreakInstances,
+      addChecklist, updateChecklist, deleteChecklist,
       setGroqApiKey, toggleAiFeature, updateCustomConfig,
       userProfile, updateUserProfile,
-      activities, addActivity, markAllActivitiesAsRead,
+      activities, addActivity, markAllActivitiesAsRead, markActivityRead, deleteActivity,
       isLoadingData
     }}>
       {children}

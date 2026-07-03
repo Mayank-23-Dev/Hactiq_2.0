@@ -4,6 +4,7 @@
 -- Drop existing tables if they exist to start fresh (in order of dependencies)
 DROP TABLE IF EXISTS activities CASCADE;
 DROP TABLE IF EXISTS day_metadata CASCADE;
+DROP TABLE IF EXISTS checklists CASCADE;
 DROP TABLE IF EXISTS goal_templates CASCADE;
 DROP TABLE IF EXISTS streak_goals CASCADE;
 DROP TABLE IF EXISTS goals CASCADE;
@@ -178,6 +179,17 @@ CREATE TABLE activities (
     read BOOLEAN DEFAULT FALSE NOT NULL
 );
 
+-- 14. Checklists Table
+CREATE TABLE checklists (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    due_date TEXT NOT NULL, -- YYYY-MM-DD
+    assignee TEXT,
+    items JSONB DEFAULT '[]'::jsonb,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL
+);
+
 -- Enable RLS on all tables
 ALTER TABLE profiles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE workspaces ENABLE ROW LEVEL SECURITY;
@@ -193,6 +205,7 @@ ALTER TABLE goal_templates ENABLE ROW LEVEL SECURITY;
 ALTER TABLE goal_template_items ENABLE ROW LEVEL SECURITY;
 ALTER TABLE day_metadata ENABLE ROW LEVEL SECURITY;
 ALTER TABLE activities ENABLE ROW LEVEL SECURITY;
+ALTER TABLE checklists ENABLE ROW LEVEL SECURITY;
 
 -- Create helper function to extract user_id from custom headers
 -- Since Firebase Auth handles authentication client-side and we use the Supabase Anon client,
@@ -291,6 +304,10 @@ CREATE POLICY "Users can manage their own day metadata" ON day_metadata
 CREATE POLICY "Users can manage their own activities" ON activities
     FOR ALL USING (user_id = get_current_user_id()) WITH CHECK (user_id = get_current_user_id());
 
+-- checklists policies
+CREATE POLICY "Users can manage their own checklists" ON checklists
+    FOR ALL USING (user_id = get_current_user_id()) WITH CHECK (user_id = get_current_user_id());
+
 -- Performance Optimization Indexes
 CREATE INDEX IF NOT EXISTS idx_workspaces_user ON workspaces(user_id);
 CREATE INDEX IF NOT EXISTS idx_boards_user ON boards(user_id);
@@ -306,6 +323,7 @@ CREATE INDEX IF NOT EXISTS idx_streak_goals_user ON streak_goals(user_id);
 CREATE INDEX IF NOT EXISTS idx_goal_templates_user ON goal_templates(user_id);
 CREATE INDEX IF NOT EXISTS idx_goal_template_items_template ON goal_template_items(template_id);
 CREATE INDEX IF NOT EXISTS idx_activities_user ON activities(user_id);
+CREATE INDEX IF NOT EXISTS idx_checklists_user ON checklists(user_id);
 
 -- Enable Supabase Realtime Replication for the user data tables
 ALTER PUBLICATION supabase_realtime ADD TABLE boards;
@@ -317,3 +335,4 @@ ALTER PUBLICATION supabase_realtime ADD TABLE goal_templates;
 ALTER PUBLICATION supabase_realtime ADD TABLE goal_template_items;
 ALTER PUBLICATION supabase_realtime ADD TABLE day_metadata;
 ALTER PUBLICATION supabase_realtime ADD TABLE activities;
+ALTER PUBLICATION supabase_realtime ADD TABLE checklists;

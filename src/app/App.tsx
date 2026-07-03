@@ -19,6 +19,7 @@ import LandingPage from "../pages/LandingPage";
 import LoginPage from "../pages/LoginPage";
 import SignupPage from "../pages/SignupPage";
 import AuthActionPage from "../pages/AuthActionPage";
+import { ChecklistsPage } from "../pages/ChecklistsPage";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 import { HomeRoute } from "./components/HomeRoute";
 
@@ -60,6 +61,7 @@ export default function App() {
               <Route path="/today" element={<GoalTracker />} />
               <Route path="/goal-board" element={<GoalBoard />} />
               <Route path="/streak-goals" element={<StreakGoals />} />
+              <Route path="/checklists" element={<ChecklistsPage />} />
               <Route path="/yesterday" element={<YesterdayView />} />
               <Route path="/calendar" element={<CalendarView />} />
               <Route path="/stats" element={<StatsView />} />

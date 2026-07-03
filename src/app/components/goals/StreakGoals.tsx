@@ -110,7 +110,10 @@ export function StreakGoals() {
             streakGoals.map(sg => {
               const { completed, total, percentage } = getProgress(sg.id);
               return (
-                <div key={sg.id} className={`bg-card p-6 rounded-xl shadow-sm border border-border relative ${!sg.active ? "opacity-60" : ""}`}>
+                <div 
+                  key={sg.id} 
+                  className={`bg-card/70 border border-border backdrop-blur-md p-6 rounded-2xl relative shadow-xl hover:-translate-y-0.5 hover:border-primary/45 hover:shadow-[0_8px_30px_rgba(99,102,241,0.12)] transition-all duration-300 ${!sg.active ? "opacity-60" : ""}`}
+                >
                   <div className="flex justify-between items-start mb-2">
                     <h3 className="font-bold text-lg text-foreground">{sg.title}</h3>
                     <div className="flex gap-1">

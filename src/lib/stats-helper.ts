@@ -55,13 +55,17 @@ export function calculateCurrentStreak(goals: Goal[]): number {
   if (!goals || goals.length === 0) return 0;
   let streak = 0;
   let checkDate = new Date();
+  let daysChecked = 0;
   
   while (true) {
+    daysChecked++;
+    if (daysChecked > 365) break; // Avoid infinite loops
+
     const dStr = format(checkDate, "yyyy-MM-dd");
     const dayGoals = goals.filter(g => g.date === dStr);
     
     if (dayGoals.length > 0) {
-      if (dayGoals.every(g => g.completed)) {
+      if (dayGoals.some(g => g.completed)) {
         streak++;
       } else {
         break;
@@ -318,7 +322,7 @@ export function getProjectedStreak(goals: Goal[]): { current: number; projected:
   const last7Days = Array.from({ length: 7 }, (_, i) => {
     const dStr = format(subDays(new Date(), i), "yyyy-MM-dd");
     const dayGoals = goals.filter(g => g.date === dStr);
-    return dayGoals.length > 0 && dayGoals.every(g => g.completed);
+    return dayGoals.length > 0 && dayGoals.some(g => g.completed);
   });
 
   const completionCount = last7Days.filter(Boolean).length;

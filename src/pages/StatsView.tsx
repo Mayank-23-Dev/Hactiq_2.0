@@ -193,8 +193,22 @@ export default function StatsView() {
         </div>
 
         {/* AI Insights Card */}
-        {aiAdvice && (
-          <div className="p-6 rounded-xl border border-primary/30 bg-primary/5 flex items-start gap-4 shadow-sm animate-in fade-in-50 duration-300">
+        {isCoaching ? (
+          <div className="p-6 rounded-xl border border-primary/20 bg-primary/5 animate-pulse flex items-start gap-4 shadow-sm">
+            <div className="p-3 bg-primary/10 rounded-full text-primary shrink-0 w-12 h-12 flex items-center justify-center">
+              <Bot size={26} className="opacity-50" />
+            </div>
+            <div className="flex-1 space-y-4 pt-1">
+              <div className="h-5 bg-primary/20 rounded w-1/3" />
+              <div className="space-y-2">
+                <div className="h-3.5 bg-primary/10 rounded w-full" />
+                <div className="h-3.5 bg-primary/10 rounded w-5/6" />
+                <div className="h-3.5 bg-primary/10 rounded w-4/5" />
+              </div>
+            </div>
+          </div>
+        ) : aiAdvice ? (
+          <div className="p-6 rounded-xl border border-primary/30 bg-primary/5 flex items-start gap-4 shadow-sm transition-all duration-300 animate-in fade-in slide-in-from-bottom-2">
             <div className="p-3 bg-primary/10 rounded-full text-primary shrink-0"><Bot size={26} /></div>
             <div className="flex-1">
               <h3 className="font-bold text-primary mb-2 text-lg">AI Coach Insights (Last 30 Days)</h3>
@@ -214,7 +228,7 @@ export default function StatsView() {
               <button onClick={() => setAiAdvice(null)} className="mt-4 text-xs text-primary hover:underline font-semibold cursor-pointer">Dismiss Insights</button>
             </div>
           </div>
-        )}
+        ) : null}
 
         {/* Global Loading Overlay */}
         {isRefreshing ? (
@@ -250,7 +264,7 @@ export default function StatsView() {
             </div>
 
             {/* Velocity Overview */}
-            <div className="bg-card border border-border rounded-xl shadow-sm">
+            <div className="bg-card/70 border border-border backdrop-blur-md rounded-2xl shadow-xl hover:border-violet-500/40 hover:shadow-[0_8px_30px_rgba(139,92,246,0.08)] transition-all duration-300">
               <div className="py-6 p-6">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 text-center divide-y sm:divide-y-0 sm:divide-x divide-border">
                   <div className="pt-4 sm:pt-0">
@@ -317,8 +331,17 @@ function StatCard({ icon, label, value, bgColor, secondaryLabel }: {
   bgColor: string;
   secondaryLabel?: string;
 }) {
+  let hoverGlow = "hover:border-primary/45 hover:shadow-[0_8px_30px_rgba(99,102,241,0.12)]";
+  if (label.toLowerCase().includes("streak")) {
+    hoverGlow = "hover:border-orange-500/40 hover:shadow-[0_8px_30px_rgba(249,115,22,0.12)]";
+  } else if (label.toLowerCase().includes("rate")) {
+    hoverGlow = "hover:border-green-500/40 hover:shadow-[0_8px_30px_rgba(16,185,129,0.12)]";
+  } else if (label.toLowerCase().includes("total")) {
+    hoverGlow = "hover:border-blue-500/40 hover:shadow-[0_8px_30px_rgba(59,130,246,0.12)]";
+  }
+
   return (
-    <div className="bg-card border border-border rounded-xl shadow-sm flex items-center p-6">
+    <div className={`bg-card/70 border border-border backdrop-blur-md rounded-2xl shadow-xl flex items-center p-6 hover:-translate-y-0.5 transition-all duration-300 ${hoverGlow}`}>
       <div className={`${bgColor} p-3.5 rounded-xl mr-4 shrink-0`}>
         {icon}
       </div>

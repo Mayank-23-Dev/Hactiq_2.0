@@ -17,7 +17,8 @@ export function getPriorityColorClass(colorName: string) {
 }
 
 export function PriorityBadge({ priorityId, customConfig }: { priorityId: Priority, customConfig: any }) {
-  const prio = customConfig.priorities.find((p: any) => p.id === priorityId);
+  const priorities = customConfig?.priorities || [];
+  const prio = priorities.find((p: any) => p.id === priorityId);
   const label = prio ? prio.name : priorityId;
   const colorClass = prio ? getPriorityColorClass(prio.color) : getPriorityColorClass("gray");
 
