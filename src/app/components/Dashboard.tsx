@@ -11,6 +11,17 @@ import { useApp } from "../store";
 import { Layout } from "./Layout";
 import { subDays, format } from "date-fns";
 import { calculateCurrentStreak } from "../../lib/stats-helper";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Button } from "@/components/ui/button";
 
 const COLORS = [
   "#5B4BFF", "#ec4899", "#f59e0b", "#10b981", "#3b82f6", "#8b5cf6", "#ef4444", "#14b8a6",
@@ -147,6 +158,50 @@ export function Dashboard() {
   const sortedChecklists = [...(checklists || [])]
     .sort((a, b) => (a.dueDate || "").localeCompare(b.dueDate || ""))
     .slice(0, 3);
+
+  if (isLoadingData) {
+    return (
+      <Layout title="Dashboard">
+        <div className="p-4 sm:p-6 w-full max-w-full lg:px-8 xl:max-w-[1600px] mx-auto h-[calc(100vh-4rem)] flex flex-col gap-6 overflow-y-auto">
+          {/* Welcome Banner Skeleton */}
+          <div className="bg-card border border-border p-6 sm:p-8 rounded-2xl shadow-sm shrink-0 animate-pulse">
+            <div className="h-4 bg-muted rounded w-24 mb-4" />
+            <div className="h-8 bg-muted rounded w-64 mb-3" />
+            <div className="h-4 bg-muted rounded w-96" />
+          </div>
+
+          {/* Widgets Grid Skeleton */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {[1, 2, 3, 4].map(i => (
+              <div key={i} className="bg-card border border-border rounded-2xl p-6 min-h-[300px] shadow-xl animate-pulse flex flex-col justify-between">
+                <div className="flex justify-between items-center mb-6">
+                  <div className="h-4 bg-muted rounded w-32" />
+                  <div className="h-3 bg-muted rounded w-12" />
+                </div>
+                <div className="grid grid-cols-12 gap-5 flex-grow">
+                  <div className="col-span-5 bg-muted/10 border border-border/30 rounded-2xl p-4 flex flex-col justify-between">
+                    <div className="space-y-2">
+                      <div className="h-3 bg-muted rounded w-20" />
+                      <div className="h-6 bg-muted rounded w-16" />
+                      <div className="h-3 bg-muted rounded w-24" />
+                    </div>
+                    <div className="h-10 bg-muted rounded w-full mt-4" />
+                  </div>
+                  <div className="col-span-7 space-y-4">
+                    <div className="h-3 bg-muted rounded w-24" />
+                    <div className="space-y-2">
+                      <div className="h-10 bg-muted rounded w-full" />
+                      <div className="h-10 bg-muted rounded w-full" />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </Layout>
+    );
+  }
 
   return (
     <Layout title="Dashboard">
@@ -563,6 +618,7 @@ export function Dashboard() {
 
                   // Active tasks list (up to 3)
                   const boardTasks = tasks.filter(t => t.boardId === board.id).slice(0, 3);
+                  const initials = board.name.trim().slice(0, 2).toUpperCase() || "B";
                   
                   return (
                     <div
@@ -572,95 +628,97 @@ export function Dashboard() {
                         "--board-color": board.color || "#5B4BFF", 
                         "--board-color-rgb": rgbColor 
                       } as React.CSSProperties}
-                      className="group relative bg-card/70 border border-border backdrop-blur-md rounded-2xl p-6 cursor-pointer hover:-translate-y-1 hover:border-[var(--board-color)] hover:shadow-[0_10px_30px_rgba(var(--board-color-rgb),0.12)] transition-all duration-300 shadow-xl"
+                      className="group relative bg-gradient-to-br from-card/90 to-card/50 border border-border/80 backdrop-blur-md rounded-3xl p-6 cursor-pointer hover:border-[var(--board-color)] hover:shadow-[0_15px_35px_rgba(var(--board-color-rgb),0.15)] transition-all duration-300 shadow-xl overflow-hidden flex flex-col justify-between min-h-[265px]"
                     >
-                      {/* Top line with Accent color */}
-                      <div className="absolute top-0 left-0 right-0 h-1.5 rounded-t-2xl bg-[var(--board-color)]" />
+                      {/* Accent glow effect */}
+                      <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-[var(--board-color)] to-[var(--board-color)]/60 opacity-80" />
+                      <div className="absolute -top-12 -left-12 w-24 h-24 bg-[var(--board-color)]/5 rounded-full blur-2xl group-hover:bg-[var(--board-color)]/10 transition-colors" />
 
-                      <div className="grid grid-cols-1 sm:grid-cols-12 gap-5 mt-2 h-full">
-                        {/* Left Column (sm:col-span-5) */}
-                        <div className="sm:col-span-5 flex flex-col justify-between h-full min-h-[160px] min-w-0">
-                          <div className="space-y-2.5">
-                            <div className="flex items-start justify-between gap-2">
-                              <h4 className="text-base font-extrabold text-foreground tracking-tight group-hover:text-primary transition-colors leading-snug truncate">
-                                {board.name}
-                              </h4>
-                              <button
-                                onClick={(e) => handleDelete(e, board.id, board.name)}
-                                className="md:opacity-0 md:group-hover:opacity-100 p-1.5 rounded-lg text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-all cursor-pointer shrink-0"
-                                title="Delete Board"
-                              >
-                                <Trash2 size={14} />
-                              </button>
-                            </div>
-                            <p className="text-xs text-muted-foreground line-clamp-3 leading-relaxed">
-                              {board.description || "No description provided."}
-                            </p>
+                      {/* Header block with Logo and Title */}
+                      <div className="flex items-start gap-4">
+                        {/* Board Logo */}
+                        <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-[var(--board-color)]/20 to-[var(--board-color)]/5 border border-[var(--board-color)]/30 flex items-center justify-center text-[var(--board-color)] font-black text-base shadow-[0_0_15px_rgba(var(--board-color-rgb),0.1)] group-hover:scale-105 transition-transform duration-300">
+                          {initials}
+                        </div>
+
+                        {/* Title and Description */}
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center justify-between gap-2">
+                            <h4 className="text-base font-extrabold text-foreground tracking-tight group-hover:text-primary transition-colors leading-snug truncate">
+                              {board.name}
+                            </h4>
+                            <button
+                              onClick={(e) => handleDelete(e, board.id, board.name)}
+                              className="md:opacity-0 md:group-hover:opacity-100 p-1.5 rounded-xl text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-all cursor-pointer shrink-0"
+                              title="Delete Board"
+                            >
+                              <Trash2 size={13} />
+                            </button>
                           </div>
+                          <p className="text-xs text-muted-foreground line-clamp-2 mt-1 leading-relaxed">
+                            {board.description || "No description provided."}
+                          </p>
+                        </div>
+                      </div>
 
-                          <div className="space-y-3 mt-4">
-                            {count > 0 ? (
-                              <div className="space-y-1">
-                                <div className="flex justify-between items-center text-[10px] text-muted-foreground font-semibold">
-                                  <span>Overall Progress</span>
-                                  <span>{Math.round((done / count) * 100)}%</span>
-                                </div>
-                                <div className="h-1.5 bg-muted rounded-full overflow-hidden">
-                                  <div className="h-full rounded-full transition-all bg-[var(--board-color)]" style={{ width: `${(done / count) * 100}%` }} />
-                                </div>
-                                <p className="text-[9px] text-muted-foreground font-medium">
-                                  {done}/{count} completed
-                                </p>
-                              </div>
-                            ) : (
-                              <p className="text-[10px] text-muted-foreground italic">No tasks created yet.</p>
-                            )}
-
-                            <div className="text-[10px] text-muted-foreground border-t border-border/40 pt-2 flex items-center gap-1.5">
-                              <Calendar size={11} /> Modified: {board.lastModified}
-                            </div>
+                      {/* Inner contents */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-5 border-t border-border/20 pt-4 flex-1">
+                        {/* Column Stages / Pipeline */}
+                        <div className="space-y-2">
+                          <span className="text-[9px] font-black text-muted-foreground/80 uppercase tracking-wider block">Workflow Pipeline</span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {colStats.map(stat => (
+                              <span key={stat.name} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-muted/45 border border-border/40 text-[9px] font-extrabold text-foreground transition-colors hover:bg-muted/70">
+                                <span className="w-1.5 h-1.5 rounded-full bg-[var(--board-color)] shrink-0" />
+                                {stat.name} <span className="text-muted-foreground/90 font-bold">({stat.count})</span>
+                              </span>
+                            ))}
                           </div>
                         </div>
 
-                        {/* Right Column (sm:col-span-7) */}
-                        <div className="sm:col-span-7 border-t sm:border-t-0 sm:border-l border-border/40 pt-4 sm:pt-0 sm:pl-5 flex flex-col justify-between min-w-0">
-                          {/* Column statistics pills */}
-                          <div className="space-y-2">
-                            <span className="text-[9px] font-bold text-muted-foreground uppercase tracking-wider block">Workflow Stages</span>
-                            <div className="flex flex-wrap gap-1.5">
-                              {colStats.map(stat => (
-                                <span key={stat.name} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-muted/60 border border-border/60 text-[9px] font-bold text-foreground">
-                                  <span className="w-1 h-1 rounded-full bg-[var(--board-color)] shrink-0" />
-                                  {stat.name} ({stat.count})
-                                </span>
-                              ))}
+                        {/* Active Tasks Preview */}
+                        <div className="space-y-2">
+                          <span className="text-[9px] font-black text-muted-foreground/80 uppercase tracking-wider block">Active Tasks ({boardTasks.length})</span>
+                          {boardTasks.length > 0 ? (
+                            <div className="space-y-1.5">
+                              {boardTasks.map(t => {
+                                const isTaskDone = boardCols.find(c => c.id === t.columnId)?.title === "Done";
+                                return (
+                                  <div key={t.id} className="flex items-center justify-between text-xs text-foreground bg-muted/20 hover:bg-muted/40 px-2.5 py-1.5 rounded-xl border border-border/30 transition min-w-0">
+                                    <span className={`truncate pr-2 font-semibold ${isTaskDone ? "line-through opacity-50" : ""}`}>{t.title}</span>
+                                    <span className="text-[8px] text-muted-foreground bg-background border border-border/40 px-1.5 py-0.5 rounded-md font-bold uppercase tracking-wider shrink-0 scale-95">
+                                      {boardCols.find(c => c.id === t.columnId)?.title || "Column"}
+                                    </span>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          ) : (
+                            <div className="text-[10px] text-muted-foreground italic h-[50px] flex items-center justify-center border border-dashed border-border/40 rounded-xl bg-muted/5">
+                              No active tasks
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Footer: Progress and Date */}
+                      <div className="mt-4 pt-4 border-t border-border/20 flex items-center justify-between gap-4">
+                        {count > 0 ? (
+                          <div className="flex-1 max-w-xs space-y-1">
+                            <div className="flex justify-between items-center text-[10px] text-muted-foreground font-semibold">
+                              <span>Overall Progress</span>
+                              <span className="text-foreground font-bold">{Math.round((done / count) * 100)}%</span>
+                            </div>
+                            <div className="h-1.5 bg-muted rounded-full overflow-hidden">
+                              <div className="h-full rounded-full transition-all bg-gradient-to-r from-[var(--board-color)] to-[var(--board-color)]/70" style={{ width: `${(done / count) * 100}%` }} />
                             </div>
                           </div>
-
-                          {/* Active Tasks list */}
-                          <div className="space-y-2 mt-4 flex-grow">
-                            <span className="text-[9px] font-bold text-muted-foreground uppercase tracking-wider block">Active Tasks</span>
-                            {boardTasks.length > 0 ? (
-                              <div className="space-y-1.5">
-                                {boardTasks.map(t => {
-                                  const isTaskDone = boardCols.find(c => c.id === t.columnId)?.title === "Done";
-                                  return (
-                                    <div key={t.id} className="flex items-center justify-between text-xs text-foreground bg-muted/20 hover:bg-muted/40 px-2.5 py-1.5 rounded-xl border border-border/30 transition min-w-0">
-                                      <span className={`truncate pr-2 font-semibold ${isTaskDone ? "line-through opacity-50" : ""}`}>{t.title}</span>
-                                      <span className="text-[8px] text-muted-foreground bg-background border border-border/40 px-1.5 py-0.5 rounded-md font-bold uppercase tracking-wider shrink-0 scale-95">
-                                        {boardCols.find(c => c.id === t.columnId)?.title || "Column"}
-                                      </span>
-                                    </div>
-                                  );
-                                })}
-                              </div>
-                            ) : (
-                              <div className="text-[10px] text-muted-foreground italic h-16 flex items-center justify-center border border-dashed border-border/40 rounded-xl bg-muted/5">
-                                No tasks in this board
-                              </div>
-                            )}
-                          </div>
-                        </div>
+                        ) : (
+                          <span className="text-[10px] text-muted-foreground italic">No tasks created</span>
+                        )}
+                        <span className="text-[10px] text-muted-foreground font-bold shrink-0 flex items-center gap-1">
+                          <Calendar size={11} /> {board.lastModified}
+                        </span>
                       </div>
                     </div>
                   );
@@ -669,12 +727,15 @@ export function Dashboard() {
                 {/* Create new board block */}
                 <button
                   onClick={() => setShowCreate(true)}
-                  className="border border-dashed border-border hover:border-primary/50 hover:bg-accent/50 rounded-2xl p-6 text-muted-foreground hover:text-foreground transition-all duration-200 flex flex-col items-center justify-center gap-3 min-h-[220px] cursor-pointer"
+                  className="group border border-dashed border-border/80 hover:border-primary bg-card/25 hover:bg-primary/5 rounded-3xl p-6 text-muted-foreground hover:text-primary transition-all duration-300 flex flex-col items-center justify-center gap-3.5 min-h-[265px] cursor-pointer hover:shadow-[0_15px_30px_rgba(var(--primary-rgb),0.05)]"
                 >
-                  <div className="w-10 h-10 rounded-full bg-muted border border-border flex items-center justify-center group-hover:border-primary/30 transition-all">
-                    <Plus size={18} className="text-muted-foreground group-hover:text-primary transition-colors" />
+                  <div className="w-12 h-12 rounded-2xl bg-muted border border-border/60 flex items-center justify-center group-hover:border-primary/40 group-hover:scale-105 transition-all shadow-sm">
+                    <Plus size={20} className="text-muted-foreground group-hover:text-primary transition-colors" />
                   </div>
-                  <span className="text-xs font-semibold">Create new board</span>
+                  <div className="text-center">
+                    <span className="text-xs font-bold block text-foreground group-hover:text-primary transition-colors">Create New Workspace</span>
+                    <span className="text-[10px] text-muted-foreground mt-1 block max-w-[160px]">Add a custom dashboard for your team board</span>
+                  </div>
                 </button>
               </>
             )}
@@ -683,69 +744,79 @@ export function Dashboard() {
       </div>
 
       {/* Create Board Modal */}
-      {showCreate && createPortal(
-        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-[100] p-4 backdrop-blur-sm" onClick={() => setShowCreate(false)}>
-          <div className="bg-card border border-border rounded-2xl shadow-2xl w-full max-w-md p-8 animate-in fade-in zoom-in-95 duration-200" onClick={e => e.stopPropagation()}>
-            <div className="flex items-center justify-between mb-6">
-              <h3 className="text-lg font-bold text-foreground tracking-tight">Create New Board</h3>
-              <button onClick={() => setShowCreate(false)} className="text-muted-foreground hover:text-foreground p-1 rounded-lg hover:bg-accent transition cursor-pointer">
-                <X size={18} />
-              </button>
+      <Dialog open={showCreate} onOpenChange={setShowCreate}>
+        <DialogContent className="w-[95%] sm:max-w-[440px] p-6 rounded-2xl border-border animate-in zoom-in-95 duration-150 shadow-2xl">
+          <DialogHeader className="flex flex-col items-center text-center space-y-3 pb-2">
+            <div className="w-12 h-12 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary shadow-[0_0_15px_rgba(var(--primary-rgb),0.15)] shrink-0">
+              <Sparkles size={22} className="animate-pulse" />
+            </div>
+            <DialogTitle className="text-xl font-extrabold tracking-tight text-foreground">Create New Workspace</DialogTitle>
+            <p className="text-xs text-muted-foreground max-w-xs">
+              Organize your goals, tasks, checklists, and workflows in a customizable team workspace.
+            </p>
+          </DialogHeader>
+
+          <div className="space-y-4 py-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="board-name" className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Board Name</Label>
+              <Input
+                id="board-name"
+                autoFocus
+                value={newName}
+                onChange={e => setNewName(e.target.value)}
+                onKeyDown={e => e.key === "Enter" && handleCreate()}
+                placeholder="e.g. Q4 Roadmap or Marketing Team"
+                className="bg-muted/15 border-border/80 focus-visible:ring-primary/45 font-semibold text-sm h-10"
+              />
             </div>
 
-            <div className="space-y-5">
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-foreground uppercase tracking-wider block">Board name</label>
-                <input
-                  autoFocus
-                  value={newName}
-                  onChange={e => setNewName(e.target.value)}
-                  onKeyDown={e => e.key === "Enter" && handleCreate()}
-                  placeholder="e.g. Q4 Roadmap"
-                  className="w-full px-3.5 py-2.5 bg-muted/40 border border-border rounded-lg text-sm text-foreground focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-all"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-foreground uppercase tracking-wider block">Description <span className="text-muted-foreground font-normal lowercase">(optional)</span></label>
-                <textarea
-                  value={newDesc}
-                  onChange={e => setNewDesc(e.target.value)}
-                  placeholder="What's this board for?"
-                  rows={2}
-                  className="w-full px-3.5 py-2.5 bg-muted/40 border border-border rounded-lg text-sm text-foreground focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-all resize-none"
-                />
-              </div>
-              <div className="space-y-2">
-                <label className="text-xs font-semibold text-foreground uppercase tracking-wider block">Color Accent</label>
-                <div className="flex gap-2.5 flex-wrap">
-                  {COLORS.map(c => (
-                    <button
-                      key={c}
-                      onClick={() => setNewColor(c)}
-                      className={`w-7 h-7 rounded-full transition-transform cursor-pointer ${newColor === c ? "scale-110 ring-2 ring-offset-2 ring-offset-hactiq-dark-1 ring-primary" : "hover:scale-105"}`}
-                      style={{ backgroundColor: c }}
-                    />
-                  ))}
-                </div>
-              </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="board-desc" className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Description (Optional)</Label>
+              <Textarea
+                id="board-desc"
+                value={newDesc}
+                onChange={e => setNewDesc(e.target.value)}
+                placeholder="Brief summary of this board's workflow..."
+                rows={2}
+                className="bg-muted/15 border-border/80 focus-visible:ring-primary/45 text-sm resize-none"
+              />
             </div>
 
-            <div className="flex gap-3 mt-8">
-              <button onClick={() => setShowCreate(false)} className="flex-1 py-2.5 text-xs font-semibold border border-border hover:bg-accent text-foreground rounded-lg transition-colors cursor-pointer">
-                Cancel
-              </button>
-              <button
-                onClick={handleCreate}
-                disabled={!newName.trim()}
-                className="flex-1 py-2.5 text-xs font-semibold bg-primary hover:bg-primary/95 text-primary-foreground rounded-lg transition-all disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-              >
-                Create Board
-              </button>
+            <div className="space-y-2">
+              <Label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Color Theme Accent</Label>
+              <div className="flex gap-2.5 flex-wrap">
+                {COLORS.map(c => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => setNewColor(c)}
+                    className={`w-7 h-7 rounded-full transition-transform cursor-pointer border border-transparent ${
+                      newColor === c 
+                        ? "scale-110 ring-2 ring-offset-2 ring-offset-background ring-primary border-white" 
+                        : "hover:scale-105 opacity-80 hover:opacity-100"
+                    }`}
+                    style={{ backgroundColor: c }}
+                  />
+                ))}
+              </div>
             </div>
           </div>
-        </div>,
-        document.body
-      )}
+
+          <DialogFooter className="gap-2.5 sm:gap-0 pt-4 border-t border-border/40 flex-col-reverse sm:flex-row mt-2">
+            <Button type="button" variant="outline" onClick={() => setShowCreate(false)} className="flex-1 cursor-pointer font-bold">
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              onClick={handleCreate}
+              disabled={!newName.trim()}
+              className="flex-1 cursor-pointer font-bold"
+            >
+              Create Workspace
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Layout>
   );
 }

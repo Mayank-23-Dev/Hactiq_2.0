@@ -5,7 +5,7 @@ import { Label } from "@/app/components/ui/label";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/app/components/ui/select";
 import { 
   Plus, Trash2, ChevronUp, ChevronDown, Sliders, 
-  ListChecks, Flag, Smile, Zap, Kanban, Users 
+  ListChecks, Flag, Smile, Zap, Kanban, Users, Tag 
 } from "lucide-react";
 
 interface ConfigItem {
@@ -17,6 +17,26 @@ interface ConfigItem {
 export function CustomizationTab() {
   const { customConfig, updateCustomConfig } = useApp();
 
+  // Load existing assignees and labels or use initial configuration as fallbacks
+  const configAssignees = useMemo(() => {
+    return customConfig?.assignees || [
+      { id: "AC", name: "Alex Carter", role: "UX Designer" },
+      { id: "BK", name: "Billie King", role: "Frontend Dev" },
+      { id: "CL", name: "Chris Lee", role: "Backend Dev" },
+      { id: "DM", name: "Dani Miller", role: "Product Manager" },
+      { id: "EW", name: "Eli Wong", role: "DevOps Eng" },
+    ];
+  }, [customConfig?.assignees]);
+
+  const assigneesWithOrder = useMemo(() => {
+    return configAssignees.map((a, idx) => ({
+      id: a.id,
+      name: a.name,
+      role: a.role || "Team Member",
+      order: (a as any).order || (idx + 1)
+    }));
+  }, [configAssignees]);
+
   return (
     <div className="space-y-8 animate-in fade-in duration-300">
       {/* Header Block */}
@@ -25,7 +45,7 @@ export function CustomizationTab() {
           <Sliders className="text-primary w-7 h-7" /> Customization Settings
         </h2>
         <p className="text-sm text-muted-foreground">
-          Configure categories, priorities, moods, energy levels, stages, and template personas.
+          Configure categories, priorities, moods, energy levels, stages, team assignees, and labels.
         </p>
       </div>
 
@@ -80,6 +100,42 @@ export function CustomizationTab() {
               name: "New Mood",
               order: customConfig.moods.length + 1,
             })}
+          />
+
+          <ConfigSection
+            title="Team Members (Assignees)"
+            description="Manage the project assignees and their roles."
+            icon={<Users size={16} />}
+            items={assigneesWithOrder}
+            onUpdate={(items) => updateCustomConfig({ assignees: items.map(i => ({ id: i.id, name: i.name, role: i.role, order: i.order })) })}
+            renderItem={(item, onChange, onDelete) => (
+              <div className="flex flex-col sm:flex-row gap-3 w-full items-stretch sm:items-center min-w-0">
+                <input
+                  value={item.name}
+                  onChange={(e) => onChange({ ...item, name: e.target.value })}
+                  placeholder="Full Name"
+                  className="flex-1 min-w-0 h-10 px-3.5 bg-background border border-border rounded-xl text-sm text-foreground focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-all font-semibold"
+                />
+                <input
+                  value={item.role}
+                  onChange={(e) => onChange({ ...item, role: e.target.value })}
+                  placeholder="Role (e.g. Designer)"
+                  className="flex-1 min-w-0 h-10 px-3.5 bg-background border border-border rounded-xl text-sm text-foreground focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-all text-muted-foreground"
+                />
+                <button onClick={onDelete} className="p-2.5 text-destructive hover:bg-destructive/10 rounded-xl transition-colors cursor-pointer shrink-0" title="Delete Member">
+                  <Trash2 size={16} />
+                </button>
+              </div>
+            )}
+            newItemFactory={() => {
+              const code = `M${Date.now().toString().slice(-2)}`;
+              return {
+                id: code,
+                name: "New Member",
+                role: "Contributor",
+                order: assigneesWithOrder.length + 1,
+              };
+            }}
           />
 
           <ConfigSection
@@ -190,6 +246,8 @@ export function CustomizationTab() {
               order: customConfig.energies.length + 1,
             })}
           />
+
+
         </div>
       </div>
 
@@ -281,17 +339,17 @@ export function CustomizationTab() {
                 </div>
               </div>
               <div className="space-y-1">
-                <Label className="text-[10px] uppercase font-bold text-muted-foreground">Sample Title</Label>
+                <Label className="text-[10px] uppercase font-bold text-muted-foreground">Sample Goal</Label>
                 <input
-                  value={t.sampleGoalTitle}
+                  value={t.sampleGoalTitle || ""}
                   onChange={(e) => {
                     const newList = customConfig.personaTemplates.map((x) =>
                       x.id === t.id ? { ...x, sampleGoalTitle: e.target.value } : x
                     );
                     updateCustomConfig({ personaTemplates: newList });
                   }}
-                  placeholder="e.g. Write 500 words"
-                  className="w-full h-8 px-3 bg-muted/40 border border-border/80 rounded-lg text-xs text-foreground outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-all"
+                  placeholder="e.g. Do a workout"
+                  className="w-full text-xs h-8 px-2 bg-background border border-border rounded-lg text-foreground focus:outline-none focus:border-primary"
                 />
               </div>
             </div>

@@ -101,6 +101,9 @@ export interface CustomConfig {
     defaultPriorityId?: string;
     sampleGoalTitle?: string;
   }[];
+  assignees?: { id: string; name: string; role: string }[];
+  labels?: { id: string; name: string; color: string }[];
+  boardLabels?: Record<string, { id: string; name: string; color: string }[]>;
 }
 
 export type ActivityType =
@@ -166,7 +169,16 @@ const initialCustomConfig: CustomConfig = {
     { id: "pt8", name: "Parent", description: "Family time", defaultCategoryId: "personal", defaultPriorityId: "high", sampleGoalTitle: "Quality time with kids" },
     { id: "pt9", name: "Teacher", description: "Class prep", defaultCategoryId: "work", defaultPriorityId: "medium", sampleGoalTitle: "Prepare lesson plan" },
     { id: "pt10", name: "Artist", description: "Creative work", defaultCategoryId: "personal", defaultPriorityId: "medium", sampleGoalTitle: "Spend 1 hour drawing" },
-  ]
+  ],
+  assignees: [
+    { id: "AC", name: "Alex Carter", role: "UX Designer" },
+    { id: "BK", name: "Billie King", role: "Frontend Dev" },
+    { id: "CL", name: "Chris Lee", role: "Backend Dev" },
+    { id: "DM", name: "Dani Miller", role: "Product Manager" },
+    { id: "EW", name: "Eli Wong", role: "DevOps Eng" },
+  ],
+  labels: [],
+  boardLabels: {}
 };
 
 export interface Subtask {
@@ -348,11 +360,13 @@ export interface AppState {
 
 export interface AppContextValue extends AppState {
   createBoard: (name: string, description: string, color: string) => void;
+  updateBoard: (id: string, updates: Partial<Board>) => void;
   deleteBoard: (id: string) => void;
   createTask: (boardId: string, columnId: string, title: string) => Task;
   updateTask: (id: string, updates: Partial<Task>) => void;
   deleteTask: (id: string) => void;
   moveTask: (taskId: string, toColumnId: string) => void;
+  addColumn: (boardId: string, title: string) => void;
   updateColumn: (id: string, title: string) => void;
   deleteColumn: (id: string) => void;
   setTheme: (theme: "light" | "dark" | "system") => void;
@@ -918,6 +932,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       message: `Created board '${name}'`,
       boardName: name
     });
+    return {
+      board: newBoard,
+      columns: [
+        { id: col1Id, title: "To Do", boardId: id },
+        { id: col2Id, title: "In Progress", boardId: id },
+        { id: col3Id, title: "Done", boardId: id },
+      ]
+    };
   }, [addActivity, isAuthenticated]);
 
   const deleteBoard = useCallback((id: string) => {
@@ -937,13 +959,41 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, [isAuthenticated]);
 
-  const createTask = useCallback((boardId: string, columnId: string, title: string): Task => {
+  const updateBoard = useCallback((id: string, updates: Partial<Board>) => {
+    setBoards(prev => prev.map(b => b.id === id ? { ...b, ...updates, lastModified: getLocalDateString() } : b));
+    const userId = auth.currentUser?.uid;
+    if (userId && isAuthenticated) {
+      supabase.from("boards")
+        .update({
+          name: updates.name,
+          description: updates.description,
+          color: updates.color,
+          last_modified: getLocalDateString()
+        })
+        .eq("id", id)
+        .eq("user_id", userId)
+        .then(({ error }) => {
+          if (error) console.error("Error updating board in database:", error);
+        });
+    }
+  }, [isAuthenticated]);
+
+  const createTask = useCallback((boardId: string, columnId: string, title: string, initialDetails?: Partial<Task>): Task => {
     const board = boards.find(b => b.id === boardId);
-    const id = `t${Date.now()}`;
+    const id = `t${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
     const newTask: Task = {
-      id, title, description: "", priority: "medium",
-      dueDate: "", assignees: [], labels: [], subtasks: [], comments: 0, attachments: 0,
-      columnId, boardId,
+      id, 
+      title, 
+      description: initialDetails?.description || "", 
+      priority: initialDetails?.priority || "medium",
+      dueDate: initialDetails?.dueDate || "", 
+      assignees: initialDetails?.assignees || [], 
+      labels: initialDetails?.labels || [], 
+      subtasks: initialDetails?.subtasks || [], 
+      comments: 0, 
+      attachments: 0,
+      columnId, 
+      boardId,
     };
 
     setTasks(prev => [...prev, newTask]);
@@ -955,12 +1005,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         board_id: boardId,
         column_id: columnId,
         title,
-        description: "",
-        priority: "medium",
-        due_date: "",
-        assignees: [],
-        labels: [],
-        subtasks: []
+        description: initialDetails?.description || "",
+        priority: initialDetails?.priority || "medium",
+        due_date: initialDetails?.dueDate || "",
+        assignees: initialDetails?.assignees || [],
+        labels: initialDetails?.labels || [],
+        subtasks: initialDetails?.subtasks || []
       }).then(({ error }) => {
         if (error) console.error("Error creating task in database:", error);
       });
@@ -1060,6 +1110,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       return prev.map(t => t.id === taskId ? { ...t, columnId: toColumnId } : t);
     });
   }, [columns, boards, addActivity, isAuthenticated]);
+
+  const addColumn = useCallback((boardId: string, title: string) => {
+    const id = `c${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+    const newCol = { id, title, boardId };
+    setColumns(prev => [...prev, newCol]);
+    const userId = auth.currentUser?.uid;
+    if (userId && isAuthenticated) {
+      supabase.from("columns").insert({
+        id,
+        board_id: boardId,
+        title
+      }).then(({ error }) => {
+        if (error) console.error("Error creating column in database:", error);
+      });
+    }
+    return newCol;
+  }, [isAuthenticated]);
 
   const updateColumn = useCallback((id: string, title: string) => {
     setColumns(prev => prev.map(c => c.id === id ? { ...c, title } : c));
@@ -1726,8 +1793,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   return (
     <AppContext.Provider value={{
       boards, columns, tasks, activity, theme, checklists,
-      createBoard, deleteBoard, createTask, updateTask, deleteTask, moveTask,
-      updateColumn, deleteColumn, setTheme, getAvatarColor, avatarColors: avatarColorMap,
+      createBoard, updateBoard, deleteBoard, createTask, updateTask, deleteTask, moveTask,
+      addColumn, updateColumn, deleteColumn, setTheme, getAvatarColor, avatarColors: avatarColorMap,
       goals, streakGoals, templates, dailyMetadata, groqApiKey, aiFeaturesConfig, customConfig,
       addGoal, updateGoal, deleteGoal, toggleGoal, carryForwardGoal, addTemplate, updateTemplate, deleteTemplate, setDayMetadata,
       addStreakGoal, updateStreakGoal, deleteStreakGoal, regenerateAllStreakGoals, generateMissingStreakInstances,
