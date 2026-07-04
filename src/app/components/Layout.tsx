@@ -325,6 +325,73 @@ export function Layout({ children, title = "Dashboard" }: LayoutProps) {
     localStorage.setItem("hactiq_coach_open", String(isCoachOpen));
   }, [isCoachOpen]);
 
+  // Background randomized reminders checker
+  useEffect(() => {
+    const sendReminderNotif = () => {
+      const reminderMessages = [
+        "Time check! Keep pushing towards your goals 🚀",
+        "Did you check in on your habits today? Keep tracking! 💧",
+        "You're doing great! Check your Kanban Board to see what's next.",
+        "Consistency is key! Log your completed goals to keep your streak alive 🔥"
+      ];
+      const randomMsg = reminderMessages[Math.floor(Math.random() * reminderMessages.length)];
+
+      if (Notification.permission === "granted") {
+        if ("serviceWorker" in navigator) {
+          navigator.serviceWorker.ready.then((registration) => {
+            registration.showNotification("Hactiq 3.0 Reminder", {
+              body: randomMsg,
+              icon: "/favicon/web-app-manifest-192x192.png",
+              badge: "/favicon/favicon-96x96.png",
+              vibrate: [200, 100, 200],
+              tag: "hactiq-reminder"
+            });
+          }).catch((err) => {
+            console.warn("Service worker notification failed, trying fallback:", err);
+            new Notification("Hactiq 3.0 Reminder", {
+              body: randomMsg,
+              icon: "/favicon/web-app-manifest-192x192.png"
+            });
+          });
+        } else {
+          new Notification("Hactiq 3.0 Reminder", {
+            body: randomMsg,
+            icon: "/favicon/web-app-manifest-192x192.png"
+          });
+        }
+      }
+    };
+
+    const checkReminder = () => {
+      const localRemindersEnabled = localStorage.getItem("hactiq_local_reminders") === "true";
+      if (!localRemindersEnabled) return;
+
+      const lastFired = localStorage.getItem("hactiq_last_reminder_time");
+      const now = Date.now();
+      
+      let nextIntervalStr = localStorage.getItem("hactiq_next_reminder_interval");
+      let nextInterval = nextIntervalStr ? parseInt(nextIntervalStr, 10) : 0;
+      
+      if (!nextInterval) {
+        // Generate random interval between 45 minutes and 3 hours (in milliseconds)
+        nextInterval = Math.floor((45 + Math.random() * 135) * 60 * 1000); 
+        localStorage.setItem("hactiq_next_reminder_interval", String(nextInterval));
+      }
+
+      if (!lastFired || now - parseInt(lastFired, 10) >= nextInterval) {
+        sendReminderNotif();
+        localStorage.setItem("hactiq_last_reminder_time", String(now));
+        // Reset next random interval
+        const newInterval = Math.floor((45 + Math.random() * 135) * 60 * 1000); 
+        localStorage.setItem("hactiq_next_reminder_interval", String(newInterval));
+      }
+    };
+
+    checkReminder();
+    const interval = setInterval(checkReminder, 60 * 1000);
+    return () => clearInterval(interval);
+  }, []);
+
   useEffect(() => {
     localStorage.setItem("hactiq_coach_messages", JSON.stringify(messages));
   }, [messages]);

@@ -61,7 +61,7 @@ export function NotificationsTab() {
     ];
     const randomMsg = messages[Math.floor(Math.random() * messages.length)];
     
-    if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+    if ("serviceWorker" in navigator) {
       navigator.serviceWorker.ready.then((registration) => {
         registration.showNotification("Hactiq 3.0 Reminder", {
           body: randomMsg,
@@ -69,6 +69,12 @@ export function NotificationsTab() {
           badge: "/favicon/favicon-96x96.png",
           vibrate: [200, 100, 200],
           tag: "hactiq-reminder"
+        });
+      }).catch((err) => {
+        console.warn("Service worker notification failed, trying fallback:", err);
+        new Notification("Hactiq 3.0 Reminder", {
+          body: randomMsg,
+          icon: "/favicon/web-app-manifest-192x192.png"
         });
       });
     } else {
@@ -99,25 +105,7 @@ export function NotificationsTab() {
     }
   };
 
-  // Background reminder effect
-  useEffect(() => {
-    if (!localReminders) return;
 
-    const checkReminder = () => {
-      const lastFired = localStorage.getItem("hactiq_last_reminder_time");
-      const now = Date.now();
-      const THREE_HOURS = 3 * 60 * 60 * 1000;
-
-      if (!lastFired || now - parseInt(lastFired, 10) >= THREE_HOURS) {
-        sendTestNotif();
-        localStorage.setItem("hactiq_last_reminder_time", String(now));
-      }
-    };
-
-    checkReminder();
-    const interval = setInterval(checkReminder, 60 * 1000);
-    return () => clearInterval(interval);
-  }, [localReminders]);
 
   // Load preferences from Supabase
   useEffect(() => {
