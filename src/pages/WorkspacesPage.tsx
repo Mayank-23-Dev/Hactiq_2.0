@@ -317,6 +317,7 @@ export default function WorkspacesPage() {
           let col = activeCols.find(c => c.title.toLowerCase() === parsedCol.title.toLowerCase());
           if (!col) {
             col = addColumn(newBoard.id, parsedCol.title);
+            await new Promise(resolve => setTimeout(resolve, 300));
           }
           
           for (const parsedTask of parsedCol.tasks) {
@@ -331,6 +332,7 @@ export default function WorkspacesPage() {
                 done: st.done
               }))
             });
+            await new Promise(resolve => setTimeout(resolve, 150));
           }
         }
       };

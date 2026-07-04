@@ -278,7 +278,7 @@ export function TemplatesView() {
     return selectedItems[itemId] !== false; // checked by default
   };
 
-  const handleAddSelectedToToday = (template: GoalTemplate) => {
+  const handleAddSelectedToToday = async (template: GoalTemplate) => {
     const todayStr = format(new Date(), "yyyy-MM-dd");
     const itemsToAdd = (template.items || []).filter(item => isItemSelected(item.id));
     
@@ -287,7 +287,7 @@ export function TemplatesView() {
       return;
     }
 
-    itemsToAdd.forEach(item => {
+    for (const item of itemsToAdd) {
       addGoal({
         title: item.title,
         category: item.category,
@@ -297,7 +297,8 @@ export function TemplatesView() {
         date: todayStr,
         status: "todo"
       });
-    });
+      await new Promise(resolve => setTimeout(resolve, 150));
+    }
 
     toast.success(`Successfully added ${itemsToAdd.length} goal(s) to Today`);
   };
