@@ -307,12 +307,21 @@ export default function WorkspacesPage() {
     const result = createBoard(newName.trim(), newDesc.trim(), newColor);
     if (!result) return;
 
-    const { board: newBoard, columns: defaultCols } = result;
+    const { board: newBoard, columns: defaultCols, dbPromise } = result;
 
     if (importedData && importedData.columns.length > 0) {
       const activeCols = [...defaultCols];
       
       const processImport = async () => {
+        if (dbPromise) {
+          try {
+            await dbPromise;
+          } catch (e) {
+            toast.error("Failed to initialize workspace in database.");
+            return;
+          }
+        }
+
         for (const parsedCol of importedData.columns) {
           let col = activeCols.find(c => c.title.toLowerCase() === parsedCol.title.toLowerCase());
           if (!col) {

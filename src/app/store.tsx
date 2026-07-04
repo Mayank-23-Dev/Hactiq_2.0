@@ -904,27 +904,35 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       { id: col3Id, title: "Done", boardId: id },
     ]);
 
-    if (userId && isAuthenticated) {
-      // 1. Insert Board
-      supabase.from("boards").insert({
-        id,
-        user_id: userId,
-        name,
-        description,
-        color,
-        last_modified: lastMod
-      }).then(({ error }) => {
-        if (error) console.error("Error creating board in database:", error);
-      });
+    let dbPromise: Promise<void> | undefined = undefined;
 
-      // 2. Insert Columns
-      supabase.from("columns").insert([
-        { id: col1Id, board_id: id, title: "To Do" },
-        { id: col2Id, board_id: id, title: "In Progress" },
-        { id: col3Id, board_id: id, title: "Done" }
-      ]).then(({ error }) => {
-        if (error) console.error("Error creating board columns in database:", error);
-      });
+    if (userId && isAuthenticated) {
+      dbPromise = (async () => {
+        // 1. Insert Board (Awaited to ensure parent row exists first)
+        const { error: boardErr } = await supabase.from("boards").insert({
+          id,
+          user_id: userId,
+          name,
+          description,
+          color,
+          last_modified: lastMod
+        });
+        if (boardErr) {
+          console.error("Error creating board in database:", boardErr);
+          throw boardErr;
+        }
+
+        // 2. Insert Columns (Awaited to ensure children exist)
+        const { error: colErr } = await supabase.from("columns").insert([
+          { id: col1Id, board_id: id, title: "To Do" },
+          { id: col2Id, board_id: id, title: "In Progress" },
+          { id: col3Id, board_id: id, title: "Done" }
+        ]);
+        if (colErr) {
+          console.error("Error creating board columns in database:", colErr);
+          throw colErr;
+        }
+      })();
     }
 
     addActivity({
@@ -938,9 +946,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         { id: col1Id, title: "To Do", boardId: id },
         { id: col2Id, title: "In Progress", boardId: id },
         { id: col3Id, title: "Done", boardId: id },
-      ]
+      ],
+      dbPromise
     };
-  }, [addActivity, isAuthenticated]);
+  }, [boards, columns, addActivity, isAuthenticated]);
 
   const deleteBoard = useCallback((id: string) => {
     setBoards(prev => prev.filter(b => b.id !== id));
