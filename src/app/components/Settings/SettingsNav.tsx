@@ -1,8 +1,7 @@
-// src/app/components/settings/SettingsNav.tsx
-import { User, Sun, Bell, Sliders, Shield, Bot } from "lucide-react";
+import { User, Sun, Bell, Sliders, Shield, Bot, Users } from "lucide-react";
 import { Button } from "@/app/components/ui/button";
 
-export type TabType = "profile" | "appearance" | "notifications" | "customization" | "account" | "ai";
+export type TabType = "profile" | "appearance" | "notifications" | "customization" | "account" | "ai" | "dashboardSharing";
 
 interface SettingsNavProps {
   activeTab: TabType;
@@ -12,6 +11,7 @@ interface SettingsNavProps {
 export function SettingsNav({ activeTab, setActiveTab }: SettingsNavProps) {
   const items = [
     { id: "profile", label: "Profile", icon: User },
+    { id: "dashboardSharing", label: "Dashboard Sharing", icon: Users },
     { id: "appearance", label: "Appearance", icon: Sun },
     { id: "notifications", label: "Notifications", icon: Bell },
     { id: "customization", label: "Customization", icon: Sliders },

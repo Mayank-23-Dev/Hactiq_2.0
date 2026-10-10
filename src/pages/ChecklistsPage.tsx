@@ -239,7 +239,7 @@ export function ChecklistsPage() {
               <Input
                 value={title}
                 onChange={e => setTitle(e.target.value)}
-                placeholder="e.g. Bhopal Trip Packing"
+                placeholder="e.g. Trip Packing"
                 className="bg-muted/30 border-border text-foreground font-semibold h-10 rounded-xl !pl-4 !pr-4"
                 required
               />

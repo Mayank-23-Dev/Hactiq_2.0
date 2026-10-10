@@ -4,10 +4,11 @@ import { createPortal } from "react-dom";
 import { useNavigate, Link } from "react-router";
 import { 
   Plus, MoreHorizontal, Calendar, CheckSquare, Trash2, X, 
-  Flame, ListChecks, CheckCircle, Circle, Repeat, Sparkles 
+  Flame, ListChecks, CheckCircle, Circle, Repeat, Sparkles, Check,
+  Users, User, Eye, ArrowLeft, ChevronDown
 } from "lucide-react";
 import { toast } from "sonner";
-import { useApp } from "../store";
+import { useApp, getLocalDateString } from "../store";
 import { Layout } from "./Layout";
 import { subDays, format } from "date-fns";
 import { calculateCurrentStreak } from "../../lib/stats-helper";
@@ -18,6 +19,14 @@ import {
   DialogTitle,
   DialogFooter,
 } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "./ui/dropdown-menu";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -39,7 +48,9 @@ function hexToRgb(hex: string): string {
 export function Dashboard() {
   const { 
     boards, columns, tasks, createBoard, deleteBoard, 
-    userProfile, isLoadingData, goals, streakGoals, checklists, dailyMetadata, customConfig 
+    userProfile, isLoadingData, goals, streakGoals, checklists, dailyMetadata, customConfig,
+    viewingFriendDashboard, friendDashboardData, isLoadingFriendDashboard,
+    sharedWithMeDashboards, switchToFriendDashboard, switchToPersonalDashboard
   } = useApp();
   const navigate = useNavigate();
   const [showCreate, setShowCreate] = useState(false);
@@ -47,7 +58,25 @@ export function Dashboard() {
   const [newDesc, setNewDesc] = useState("");
   const [newColor, setNewColor] = useState(COLORS[0]);
 
+  const isFriendView = Boolean(viewingFriendDashboard);
+  const activeProfile = isFriendView && friendDashboardData?.ownerProfile 
+    ? friendDashboardData.ownerProfile 
+    : isFriendView && viewingFriendDashboard 
+      ? { name: viewingFriendDashboard.ownerName, email: viewingFriendDashboard.ownerEmail, avatar: viewingFriendDashboard.ownerAvatar || "FR", bio: "Hactiq User", avatarUrl: "" }
+      : userProfile;
+
+  const activeBoards = isFriendView ? (friendDashboardData?.boards || []) : boards;
+  const activeColumns = isFriendView ? (friendDashboardData?.columns || []) : columns;
+  const activeTasks = isFriendView ? (friendDashboardData?.tasks || []) : tasks;
+  const activeGoals = isFriendView ? (friendDashboardData?.goals || []) : (goals || []);
+  const activeStreakGoals = isFriendView ? (friendDashboardData?.streakGoals || []) : (streakGoals || []);
+  const activeChecklists = isFriendView ? (friendDashboardData?.checklists || []) : (checklists || []);
+
   const handleCreate = () => {
+    if (isFriendView) {
+      toast.error("Cannot create boards while viewing friend's dashboard.");
+      return;
+    }
     if (!newName.trim()) return;
     createBoard(newName.trim(), newDesc.trim(), newColor);
     toast.success(`Board "${newName}" created`);
@@ -59,11 +88,15 @@ export function Dashboard() {
 
   const handleDelete = (e: React.MouseEvent, id: string, name: string) => {
     e.stopPropagation();
+    if (isFriendView) {
+      toast.error("Cannot delete boards while viewing friend's dashboard.");
+      return;
+    }
     deleteBoard(id);
     toast.success(`Board "${name}" deleted`);
   };
 
-  const getTaskCount = (boardId: string) => tasks.filter(t => t.boardId === boardId).length;
+  const getTaskCount = (boardId: string) => activeTasks.filter(t => t && t.boardId === boardId).length;
 
   const getGreeting = () => {
     const hr = new Date().getHours();
@@ -74,16 +107,16 @@ export function Dashboard() {
 
   // --- STATS CALCULATIONS ---
   const todayStr = format(new Date(), "yyyy-MM-dd");
-  const todayGoals = (goals || []).filter(g => g.date === todayStr);
+  const todayGoals = (activeGoals || []).filter(g => g && g.date === todayStr);
   const totalTasksCount = todayGoals.length;
-  const completedTasksCount = todayGoals.filter(g => g.completed).length;
+  const completedTasksCount = todayGoals.filter(g => g && g.completed).length;
   const taskProgressPercentage = totalTasksCount > 0 ? Math.round((completedTasksCount / totalTasksCount) * 100) : 0;
   const displayTasks = todayGoals.slice(0, 3);
 
-  const activeHabits = (streakGoals || []).filter(s => s.active);
+  const activeHabits = (activeStreakGoals || []).filter(s => s && s.active);
   
   const getHabitProgress = (habitId: string) => {
-    const habitGoals = (goals || []).filter(g => g.streakId === habitId);
+    const habitGoals = (activeGoals || []).filter(g => g && g.streakId === habitId);
     const completed = habitGoals.filter(g => g.completed).length;
     const total = habitGoals.length;
     const percentage = total > 0 ? Math.round((completed / total) * 100) : 0;
@@ -92,7 +125,7 @@ export function Dashboard() {
 
   const getLast7DaysHabitStatus = (habitId: string) => {
     const status = [];
-    const habit = streakGoals.find(sg => sg.id === habitId);
+    const habit = activeStreakGoals.find(sg => sg && sg.id === habitId);
     if (!habit) return [];
     
     for (let i = 6; i >= 0; i--) {
@@ -107,7 +140,7 @@ export function Dashboard() {
       else if (habit.frequency === "weekends") scheduled = dayOfWeek === 0 || dayOfWeek === 6;
       else if (habit.frequency === "custom" && habit.customDays) scheduled = habit.customDays.includes(dayOfWeek);
       
-      const dayGoal = (goals || []).find(g => g.streakId === habitId && g.date === dStr);
+      const dayGoal = (activeGoals || []).find(g => g && g.streakId === habitId && g.date === dStr);
       const completed = dayGoal ? dayGoal.completed : false;
       
       status.push({
@@ -119,16 +152,16 @@ export function Dashboard() {
     return status;
   };
 
-  const currentStreak = calculateCurrentStreak(goals || []);
+  const currentStreak = calculateCurrentStreak(activeGoals || []);
 
   const last7DaysLimit = format(subDays(new Date(), 7), "yyyy-MM-dd");
-  const last7DaysGoals = (goals || []).filter(g => g.date && g.date >= last7DaysLimit);
+  const last7DaysGoals = (activeGoals || []).filter(g => g && g.date && g.date >= last7DaysLimit);
   const completedLast7 = last7DaysGoals.filter(g => g.completed).length;
   const weeklyCompletionRate = last7DaysGoals.length > 0 ? Math.round((completedLast7 / last7DaysGoals.length) * 100) : 0;
 
   const topCategoryName = (() => {
     const categoryCounts: Record<string, number> = {};
-    (goals || []).filter(g => g.completed && g.category).forEach(g => {
+    (activeGoals || []).filter(g => g && g.completed && g.category).forEach(g => {
       categoryCounts[g.category] = (categoryCounts[g.category] || 0) + 1;
     });
     let topCat = "None";
@@ -155,13 +188,13 @@ export function Dashboard() {
     return "Consistency is key. Start tomorrow with a quick win (low priority) to build immediate focus.";
   })();
 
-  const sortedChecklists = [...(checklists || [])]
+  const sortedChecklists = [...(activeChecklists || [])]
     .sort((a, b) => (a.dueDate || "").localeCompare(b.dueDate || ""))
     .slice(0, 3);
 
-  if (isLoadingData) {
+  if (isLoadingData || isLoadingFriendDashboard) {
     return (
-      <Layout title="Dashboard">
+      <Layout title={isFriendView ? `${activeProfile?.name || "Friend"}'s Dashboard` : "Dashboard"}>
         <div className="p-4 sm:p-6 w-full max-w-full lg:px-8 xl:max-w-[1600px] mx-auto h-[calc(100vh-4rem)] flex flex-col gap-6 overflow-y-auto">
           {/* Welcome Banner Skeleton */}
           <div className="bg-card border border-border p-6 sm:p-8 rounded-2xl shadow-sm shrink-0 animate-pulse">
@@ -204,7 +237,7 @@ export function Dashboard() {
   }
 
   return (
-    <Layout title="Dashboard">
+    <Layout title={isFriendView ? `${activeProfile?.name || "Friend"}'s Dashboard` : "Dashboard"}>
       <div className="p-8 max-w-7xl mx-auto space-y-8 animate-in fade-in duration-300">
         {/* Welcome Block / Premium Hero Banner */}
         <div className="relative overflow-hidden rounded-3xl border border-primary/10 bg-linear-to-r from-primary/10 via-accent/5 to-card p-6 md:p-8 shadow-2xl backdrop-blur-md">
@@ -214,31 +247,126 @@ export function Dashboard() {
 
           <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
             <div className="space-y-3 max-w-2xl">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 border border-primary/20 text-xs font-semibold text-primary">
-                <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse" />
-                Productivity Hub
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 border border-primary/20 text-xs font-semibold text-primary">
+                  <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse" />
+                  {isFriendView ? "Shared Friend Hub" : "Productivity Hub"}
+                </div>
+
+                {/* Dashboard Switcher Dropdown */}
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-7 text-xs font-semibold px-2.5 rounded-full border-border/80 bg-background/60 hover:bg-background cursor-pointer gap-1.5"
+                    >
+                      <Users size={12} className="text-primary" />
+                      <span className="max-w-[130px] truncate">
+                        {isFriendView ? viewingFriendDashboard?.ownerName : "Personal Dashboard"}
+                      </span>
+                      <ChevronDown size={12} className="text-muted-foreground" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" className="w-64 p-1.5 shadow-xl border-border bg-popover/95 backdrop-blur-md">
+                    <DropdownMenuLabel className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground px-2 py-1">
+                      Dashboard View
+                    </DropdownMenuLabel>
+                    <DropdownMenuItem
+                      onClick={() => switchToPersonalDashboard()}
+                      className={`cursor-pointer flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-semibold ${!isFriendView ? "bg-primary/10 text-primary font-bold" : "text-foreground hover:bg-muted/50"}`}
+                    >
+                      <div className="flex items-center gap-2 truncate">
+                        <User size={13} className="shrink-0" />
+                        <span className="truncate">My Dashboard ({userProfile?.name || "Personal"})</span>
+                      </div>
+                      {!isFriendView && <Check size={13} className="shrink-0 text-primary" />}
+                    </DropdownMenuItem>
+
+                    <DropdownMenuSeparator className="my-1 border-border/50" />
+
+                    <DropdownMenuLabel className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground px-2 py-1 flex items-center justify-between">
+                      <span>Shared With You ({sharedWithMeDashboards.length})</span>
+                    </DropdownMenuLabel>
+
+                    {sharedWithMeDashboards.length === 0 ? (
+                      <div className="px-2.5 py-2 text-xs text-muted-foreground italic">
+                        No friend dashboards shared yet.
+                      </div>
+                    ) : (
+                      sharedWithMeDashboards.map(share => {
+                        const isSelected = viewingFriendDashboard?.id === share.id;
+                        return (
+                          <DropdownMenuItem
+                            key={share.id}
+                            onClick={() => switchToFriendDashboard(share)}
+                            className={`cursor-pointer flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-semibold ${isSelected ? "bg-primary/10 text-primary font-bold" : "text-foreground hover:bg-muted/50"}`}
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <div className="w-5 h-5 rounded-full bg-primary/20 text-primary text-[10px] font-bold flex items-center justify-center shrink-0">
+                                {share.ownerAvatar || (share.ownerName ? share.ownerName.slice(0, 2).toUpperCase() : "U")}
+                              </div>
+                              <div className="truncate flex flex-col">
+                                <span className="truncate font-semibold">{share.ownerName}</span>
+                                <span className="text-[9px] text-muted-foreground truncate">{share.ownerEmail}</span>
+                              </div>
+                            </div>
+                            {isSelected && <Check size={13} className="shrink-0 text-primary" />}
+                          </DropdownMenuItem>
+                        );
+                      })
+                    )}
+
+                    <DropdownMenuSeparator className="my-1 border-border/50" />
+
+                    <DropdownMenuItem
+                      onClick={() => navigate("/settings?tab=dashboardSharing")}
+                      className="cursor-pointer text-[11px] font-bold text-primary hover:bg-primary/10 rounded-lg px-2.5 py-1.5 flex items-center gap-1.5"
+                    >
+                      <Users size={12} />
+                      <span>Manage Dashboard Access</span>
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
               </div>
+
               <h2 className="text-3xl md:text-4xl font-extrabold tracking-tight text-foreground">
-                {getGreeting()}, <span className="bg-linear-to-r from-primary to-accent bg-clip-text text-transparent">{userProfile?.name || "Dev"}</span>
+                {isFriendView ? (
+                  <>
+                    Viewing <span className="bg-linear-to-r from-primary to-accent bg-clip-text text-transparent">{activeProfile?.name || "Friend"}</span>&apos;s Hub
+                  </>
+                ) : (
+                  <>
+                    {getGreeting()}, <span className="bg-linear-to-r from-primary to-accent bg-clip-text text-transparent">{userProfile?.name || "Dev"}</span>
+                  </>
+                )}
               </h2>
               <p className="text-sm text-muted-foreground leading-relaxed">
-                Welcome back! You have <span className="text-destructive font-semibold">{tasks.filter(t => t && t.dueDate && t.dueDate <= getLocalDateString()).length} overdue tasks</span> across your workspaces. 
-                {weeklyCompletionRate > 0 && (
-                  <span> You completed <strong className="text-foreground">{weeklyCompletionRate}%</strong> of your tasks this week. Keep up the great work!</span>
+                {isFriendView ? (
+                  <span>
+                    You are exploring <strong>{activeProfile?.name || "your friend"}</strong>&apos;s productivity setup. All cards, tasks, and streaks are presented in real-time read-only mode.
+                  </span>
+                ) : (
+                  <>
+                    Welcome back! You have <span className="text-destructive font-semibold">{tasks.filter(t => t && t.dueDate && t.dueDate <= getLocalDateString()).length} overdue tasks</span> across your workspaces. 
+                    {weeklyCompletionRate > 0 && (
+                      <span> You completed <strong className="text-foreground">{weeklyCompletionRate}%</strong> of your tasks this week. Keep up the great work!</span>
+                    )}
+                  </>
                 )}
               </p>
               
               <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground pt-1">
                 <div className="flex items-center gap-1.5">
-                  <span className="font-bold text-foreground">{(goals || []).filter(g => g && g.completed).length}</span> Goals Done
+                  <span className="font-bold text-foreground">{(activeGoals || []).filter(g => g && g.completed).length}</span> Goals Done
                 </div>
                 <div className="w-1.5 h-1.5 rounded-full bg-muted-foreground/30" />
                 <div className="flex items-center gap-1.5">
-                  <span className="font-bold text-foreground">{(streakGoals || []).filter(s => s && s.active).length}</span> Active Habits
+                  <span className="font-bold text-foreground">{(activeStreakGoals || []).filter(s => s && s.active).length}</span> Active Habits
                 </div>
                 <div className="w-1.5 h-1.5 rounded-full bg-muted-foreground/30" />
                 <div className="flex items-center gap-1.5">
-                  <span className="font-bold text-foreground">{(checklists || []).length}</span> Checklists
+                  <span className="font-bold text-foreground">{(activeChecklists || []).length}</span> Checklists
                 </div>
               </div>
             </div>
@@ -317,7 +445,13 @@ export function Dashboard() {
                         <div key={goal.id} className="flex items-center justify-between p-2.5 rounded-xl border border-border/40 bg-background/45 hover:bg-background/80 transition duration-150 gap-3 min-w-0">
                           <div className="flex items-center gap-2.5 min-w-0 flex-1">
                             <button
-                              onClick={() => toast.info("Toggle status in the Today's Tasks briefing view.")}
+                              onClick={() => {
+                                if (isFriendView) {
+                                  toast.info("Friend dashboard is in read-only mode.");
+                                  return;
+                                }
+                                toast.info("Toggle status in the Today's Tasks briefing view.");
+                              }}
                               className="text-primary hover:scale-110 transition shrink-0"
                             >
                               {goal.completed ? <CheckCircle size={16} className="fill-primary/10" /> : <Circle size={16} />}
@@ -404,7 +538,7 @@ export function Dashboard() {
                                   }`}
                                   title={day.scheduled ? (day.completed ? "Completed" : "Not Completed") : "Not Scheduled"}
                                 >
-                                  {day.completed && "✓"}
+                                  {day.completed && <Check className="size-2.5 stroke-[3]" />}
                                 </div>
                               </div>
                             ))}
@@ -439,7 +573,7 @@ export function Dashboard() {
                   <div className="flex justify-between items-center border-b border-border/10 pb-1.5">
                     <span className="text-xs text-muted-foreground">Current Streak</span>
                     <span className="text-xs font-bold text-foreground flex items-center gap-1">
-                      <Flame size={13} className="text-orange-500 fill-orange-500/10 animate-pulse" /> {currentStreak} days
+                      <Flame size={13} className="text-orange-500 fill-orange-500/10" /> {currentStreak} days
                     </span>
                   </div>
                   <div className="flex justify-between items-center border-b border-border/10 pb-1.5">
@@ -463,7 +597,7 @@ export function Dashboard() {
               <div className="sm:col-span-7 flex flex-col justify-between min-h-0 min-w-0">
                 <span className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider block mb-2">AI Coach Advice</span>
                 <div className="flex-grow p-4 bg-violet-500/5 border border-violet-500/10 rounded-2xl text-xs text-muted-foreground leading-relaxed flex gap-3 items-start h-full min-w-0">
-                  <Sparkles size={16} className="text-violet-400 shrink-0 mt-0.5 animate-pulse" />
+                  <Sparkles size={16} className="text-violet-400 shrink-0 mt-0.5" />
                   <div className="space-y-1 min-w-0">
                     <span className="font-bold text-foreground block text-[10px] uppercase tracking-wider">Coach Suggestion</span>
                     <p className="leading-relaxed font-medium">{coachingAdvice}</p>
@@ -538,7 +672,7 @@ export function Dashboard() {
                                       ? "bg-emerald-500 border-emerald-600 text-white" 
                                       : "border-border bg-background"
                                   }`}>
-                                    {item.done && "✓"}
+                                    {item.done && <Check className="size-2 stroke-[3]" />}
                                   </span>
                                   <span className={`truncate ${item.done ? "line-through opacity-50 font-normal" : "font-medium text-foreground/80"}`}>{item.text}</span>
                                 </div>
@@ -563,13 +697,17 @@ export function Dashboard() {
         {/* Your Boards Section (Detailed 2-in-1 layout) */}
         <div className="space-y-6 border-t border-border/30 pt-8">
           <div className="flex items-center justify-between">
-            <h3 className="text-xl font-bold text-foreground tracking-tight">Your Boards</h3>
-            <button
-              onClick={() => setShowCreate(true)}
-              className="flex items-center gap-2 px-4 py-2 bg-primary hover:bg-primary/95 text-primary-foreground text-xs font-semibold rounded-lg shadow-sm transition-all cursor-pointer"
-            >
-              <Plus size={16} /> New Board
-            </button>
+            <h3 className="text-xl font-bold text-foreground tracking-tight">
+              {isFriendView ? `${activeProfile?.name || "Friend"}'s Workspaces` : "Your Boards"}
+            </h3>
+            {!isFriendView && (
+              <button
+                onClick={() => setShowCreate(true)}
+                className="flex items-center gap-2 px-4 py-2 bg-primary hover:bg-primary/95 text-primary-foreground text-xs font-semibold rounded-lg shadow-sm transition-all cursor-pointer"
+              >
+                <Plus size={16} /> New Board
+              </button>
+            )}
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -604,20 +742,20 @@ export function Dashboard() {
               </>
             ) : (
               <>
-                {boards.map(board => {
+                {activeBoards.map(board => {
                   const count = getTaskCount(board.id);
-                  const boardCols = columns.filter(c => c.boardId === board.id);
-                  const done = tasks.filter(t => t.boardId === board.id && boardCols.find(c => c.id === t.columnId)?.title === "Done").length;
+                  const boardCols = activeColumns.filter(c => c && c.boardId === board.id);
+                  const done = activeTasks.filter(t => t && t.boardId === board.id && boardCols.find(c => c.id === t.columnId)?.title === "Done").length;
                   const rgbColor = hexToRgb(board.color || "#5B4BFF");
                   
                   // Columns statistics
                   const colStats = boardCols.map(col => {
-                    const colTasks = tasks.filter(t => t.boardId === board.id && t.columnId === col.id);
+                    const colTasks = activeTasks.filter(t => t && t.boardId === board.id && t.columnId === col.id);
                     return { name: col.title, count: colTasks.length };
                   });
 
                   // Active tasks list (up to 3)
-                  const boardTasks = tasks.filter(t => t.boardId === board.id).slice(0, 3);
+                  const boardTasks = activeTasks.filter(t => t && t.boardId === board.id).slice(0, 3);
                   const initials = board.name.trim().slice(0, 2).toUpperCase() || "B";
                   
                   return (
@@ -647,13 +785,15 @@ export function Dashboard() {
                             <h4 className="text-base font-extrabold text-foreground tracking-tight group-hover:text-primary transition-colors leading-snug truncate">
                               {board.name}
                             </h4>
-                            <button
-                              onClick={(e) => handleDelete(e, board.id, board.name)}
-                              className="md:opacity-0 md:group-hover:opacity-100 p-1.5 rounded-xl text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-all cursor-pointer shrink-0"
-                              title="Delete Board"
-                            >
-                              <Trash2 size={13} />
-                            </button>
+                            {!isFriendView && (
+                              <button
+                                onClick={(e) => handleDelete(e, board.id, board.name)}
+                                className="md:opacity-0 md:group-hover:opacity-100 p-1.5 rounded-xl text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-all cursor-pointer shrink-0"
+                                title="Delete Board"
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            )}
                           </div>
                           <p className="text-xs text-muted-foreground line-clamp-2 mt-1 leading-relaxed">
                             {board.description || "No description provided."}
@@ -725,18 +865,26 @@ export function Dashboard() {
                 })}
 
                 {/* Create new board block */}
-                <button
-                  onClick={() => setShowCreate(true)}
-                  className="group border border-dashed border-border/80 hover:border-primary bg-card/25 hover:bg-primary/5 rounded-3xl p-6 text-muted-foreground hover:text-primary transition-all duration-300 flex flex-col items-center justify-center gap-3.5 min-h-[265px] cursor-pointer hover:shadow-[0_15px_30px_rgba(var(--primary-rgb),0.05)]"
-                >
-                  <div className="w-12 h-12 rounded-2xl bg-muted border border-border/60 flex items-center justify-center group-hover:border-primary/40 group-hover:scale-105 transition-all shadow-sm">
-                    <Plus size={20} className="text-muted-foreground group-hover:text-primary transition-colors" />
-                  </div>
-                  <div className="text-center">
-                    <span className="text-xs font-bold block text-foreground group-hover:text-primary transition-colors">Create New Workspace</span>
-                    <span className="text-[10px] text-muted-foreground mt-1 block max-w-[160px]">Add a custom dashboard for your team board</span>
-                  </div>
-                </button>
+                {!isFriendView ? (
+                  <button
+                    onClick={() => setShowCreate(true)}
+                    className="group border border-dashed border-border/80 hover:border-primary bg-card/25 hover:bg-primary/5 rounded-3xl p-6 text-muted-foreground hover:text-primary transition-all duration-300 flex flex-col items-center justify-center gap-3.5 min-h-[265px] cursor-pointer hover:shadow-[0_15px_30px_rgba(var(--primary-rgb),0.05)]"
+                  >
+                    <div className="w-12 h-12 rounded-2xl bg-muted border border-border/60 flex items-center justify-center group-hover:border-primary/40 group-hover:scale-105 transition-all shadow-sm">
+                      <Plus size={20} className="text-muted-foreground group-hover:text-primary transition-colors" />
+                    </div>
+                    <div className="text-center">
+                      <span className="text-xs font-bold block text-foreground group-hover:text-primary transition-colors">Create New Workspace</span>
+                      <span className="text-[10px] text-muted-foreground mt-1 block max-w-[160px]">Add a custom dashboard for your team board</span>
+                    </div>
+                  </button>
+                ) : (
+                  activeBoards.length === 0 && (
+                    <div className="col-span-full py-12 px-6 rounded-3xl border border-dashed border-border/60 bg-muted/5 text-center">
+                      <p className="text-sm font-semibold text-muted-foreground">No workspaces found for {activeProfile?.name || "this user"}.</p>
+                    </div>
+                  )
+                )}
               </>
             )}
           </div>
@@ -748,7 +896,7 @@ export function Dashboard() {
         <DialogContent className="w-[95%] sm:max-w-[440px] p-6 rounded-2xl border-border animate-in zoom-in-95 duration-150 shadow-2xl">
           <DialogHeader className="flex flex-col items-center text-center space-y-3 pb-2">
             <div className="w-12 h-12 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary shadow-[0_0_15px_rgba(var(--primary-rgb),0.15)] shrink-0">
-              <Sparkles size={22} className="animate-pulse" />
+              <Sparkles size={22} />
             </div>
             <DialogTitle className="text-xl font-extrabold tracking-tight text-foreground">Create New Workspace</DialogTitle>
             <p className="text-xs text-muted-foreground max-w-xs">

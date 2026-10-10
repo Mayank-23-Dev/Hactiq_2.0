@@ -246,7 +246,10 @@ export default function WorkspacesPage() {
     createTask,
     updateTask,
     groqApiKey,
-    isLoadingData 
+    isLoadingData,
+    isFriendView,
+    viewingFriendDashboard,
+    isLoadingFriendDashboard
   } = useApp();
   
   const navigate = useNavigate();
@@ -377,30 +380,34 @@ export default function WorkspacesPage() {
   const getTaskCount = (boardId: string) => tasks.filter(t => t.boardId === boardId).length;
 
   return (
-    <Layout title="Workspaces">
+    <Layout title={isFriendView ? `${viewingFriendDashboard?.ownerName || "Friend"}'s Workspaces` : "Workspaces"}>
       <div className="p-6 max-w-7xl mx-auto space-y-8 select-none">
         {/* Header */}
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
           <div>
             <h1 className="text-3xl font-extrabold tracking-tight text-foreground flex items-center gap-2.5">
               <Grid3x3 className="w-8 h-8 text-primary animate-pulse" />
-              Workspaces
+              {isFriendView ? `${viewingFriendDashboard?.ownerName || "Friend"}'s Workspaces` : "Workspaces"}
             </h1>
             <p className="text-sm text-muted-foreground mt-1.5">
-              Manage your projects, task boards, and collaborative workspaces.
+              {isFriendView 
+                ? `Viewing ${viewingFriendDashboard?.ownerName || "friend"}'s collaborative workspaces in read-only mode.` 
+                : "Manage your projects, task boards, and collaborative workspaces."}
             </p>
           </div>
-          <Button
-            onClick={() => setShowCreate(true)}
-            className="flex items-center gap-1.5 font-extrabold shadow-md cursor-pointer hover:shadow-lg transition-all bg-white hover:bg-white/90 text-black border border-white hover:scale-[1.02] active:scale-[0.98] h-10 px-4 rounded-xl shrink-0"
-          >
-            <Plus size={16} className="text-black" /> New Workspace
-          </Button>
+          {!isFriendView && (
+            <Button
+              onClick={() => setShowCreate(true)}
+              className="flex items-center gap-1.5 font-extrabold shadow-md cursor-pointer hover:shadow-lg transition-all bg-white hover:bg-white/90 text-black border border-white hover:scale-[1.02] active:scale-[0.98] h-10 px-4 rounded-xl shrink-0"
+            >
+              <Plus size={16} className="text-black" /> New Workspace
+            </Button>
+          )}
         </div>
 
         {/* Grid (Forces 1 Card Per Row) */}
         <div className="grid grid-cols-1 gap-6">
-          {isLoadingData ? (
+          {isLoadingData || isLoadingFriendDashboard ? (
             <>
               {[1, 2, 3].map(i => (
                 <div
@@ -424,10 +431,42 @@ export default function WorkspacesPage() {
           ) : (
             <>
               {boards.map(board => {
-                const count = getTaskCount(board.id);
-                const boardCols = columns.filter(c => c.boardId === board.id);
-                const done = tasks.filter(t => t.boardId === board.id && boardCols.find(c => c.id === t.columnId)?.title === "Done").length;
-                const completionPercentage = count > 0 ? Math.round((done / count) * 100) : 0;
+                const boardTasks = tasks.filter(t => t && (t.boardId === board.id || (t as any).board_id === board.id));
+                const count = boardTasks.length;
+                const boardCols = columns.filter(c => c && (c.boardId === board.id || (c as any).board_id === board.id));
+
+                let totalSubtasks = 0;
+                let doneSubtasks = 0;
+                let weightedProgressSum = 0;
+                let doneTasksCount = 0;
+
+                boardTasks.forEach(task => {
+                  const col = boardCols.find(c => c.id === task.columnId);
+                  const isColDone = col?.title?.toLowerCase() === "done" || 
+                                    (boardCols.length > 0 && boardCols[boardCols.length - 1]?.id === task.columnId);
+                  const subs = task.subtasks || [];
+
+                  if (subs.length > 0) {
+                    const dSubs = subs.filter(s => s && s.done).length;
+                    totalSubtasks += subs.length;
+                    doneSubtasks += dSubs;
+                    const taskRatio = dSubs / subs.length;
+
+                    if (isColDone || dSubs === subs.length) {
+                      doneTasksCount++;
+                      weightedProgressSum += 1;
+                    } else {
+                      weightedProgressSum += taskRatio;
+                    }
+                  } else {
+                    if (isColDone) {
+                      doneTasksCount++;
+                      weightedProgressSum += 1;
+                    }
+                  }
+                });
+
+                const completionPercentage = count > 0 ? Math.round((weightedProgressSum / count) * 100) : 0;
                 const rgbColor = hexToRgb(board.color || "#6366f1");
                 const initials = board.name.trim().slice(0, 2).toUpperCase() || "WS";
 
@@ -501,18 +540,26 @@ export default function WorkspacesPage() {
                       <div className="bg-muted/15 border border-border/40 rounded-2xl px-5 py-3 min-w-[120px] flex flex-col justify-center select-none shadow-2xs hover:bg-muted/20 transition-all duration-200">
                         <span className="text-[9px] font-black text-muted-foreground uppercase tracking-wider block leading-none mb-1">Tasks Done</span>
                         <div className="flex items-baseline gap-0.5 mt-0.5">
-                          <span className="text-2xl font-black text-foreground leading-none">{done}</span>
+                          <span className="text-2xl font-black text-foreground leading-none">{doneTasksCount}</span>
                           <span className="text-xs font-bold text-muted-foreground">/ {count}</span>
                         </div>
+                        {totalSubtasks > 0 && (
+                          <span className="text-[9px] text-muted-foreground/80 font-semibold mt-1">
+                            {doneSubtasks}/{totalSubtasks} subtasks
+                          </span>
+                        )}
                       </div>
 
                       {/* Dynamic Progress tracker */}
                       {count > 0 && (
                         <div className="hidden xl:flex flex-col justify-center w-36 space-y-1.5 pr-2 select-none">
-                          <span className="text-[9px] font-black text-muted-foreground uppercase tracking-wider block">Progress Track</span>
+                          <div className="flex justify-between items-center text-[9px] font-black text-muted-foreground uppercase tracking-wider">
+                            <span>Progress Track</span>
+                            <span>{completionPercentage}%</span>
+                          </div>
                           <div className="h-2.5 bg-muted rounded-full overflow-hidden border border-border/30">
                             <div 
-                              className="h-full rounded-full transition-all bg-gradient-to-r from-[var(--board-color)] to-[var(--board-color)]/70 shadow-[0_0_10px_rgba(var(--board-color-rgb),0.3)]" 
+                              className="h-full rounded-full transition-all duration-300 bg-gradient-to-r from-[var(--board-color)] to-[var(--board-color)]/70 shadow-[0_0_10px_rgba(var(--board-color-rgb),0.3)]" 
                               style={{ width: `${completionPercentage}%` }} 
                             />
                           </div>
@@ -527,54 +574,77 @@ export default function WorkspacesPage() {
                         {board.lastModified}
                       </div>
                       
-                      {/* Action buttons */}
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setEditingBoard(board);
-                          }}
-                          className="p-2 rounded-xl text-muted-foreground hover:bg-accent hover:text-foreground transition-all cursor-pointer border border-border/40 bg-card/60"
-                          title="Edit Workspace"
-                        >
-                          <Edit2 size={13} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setDeleteConfirmBoard(board);
-                          }}
-                          className="p-2 rounded-xl text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-all cursor-pointer border border-border/40 bg-card/60"
-                          title="Delete Workspace"
-                        >
-                          <Trash2 size={13} />
-                        </button>
-                      </div>
+                      {/* Action buttons (Owner / Editor only) */}
+                      {!isFriendView && (
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setEditingBoard(board);
+                            }}
+                            className="p-2 rounded-xl text-muted-foreground hover:bg-accent hover:text-foreground transition-all cursor-pointer border border-border/40 bg-card/60"
+                            title="Edit Workspace"
+                          >
+                            <Edit2 size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setDeleteConfirmBoard(board);
+                            }}
+                            className="p-2 rounded-xl text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-all cursor-pointer border border-border/40 bg-card/60"
+                            title="Delete Workspace"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                      )}
                     </div>
                   </div>
                 );
               })}
 
-              {/* Create new card placeholder (Wider list version) */}
-              <button
-                onClick={() => setShowCreate(true)}
-                className="group border border-dashed border-border/80 hover:border-primary bg-card/25 hover:bg-primary/5 rounded-3xl p-6 text-muted-foreground hover:text-primary transition-all duration-300 flex flex-col sm:flex-row items-center justify-between gap-4 w-full cursor-pointer hover:shadow-[0_12px_25px_rgba(var(--primary-rgb),0.03)]"
-              >
-                <div className="flex items-center gap-4">
-                  <div className="w-14 h-14 rounded-2xl bg-muted border border-border/60 flex items-center justify-center group-hover:border-primary/40 group-hover:scale-105 transition-all shadow-sm shrink-0">
-                    <Plus size={22} className="text-muted-foreground group-hover:text-primary transition-colors" />
-                  </div>
-                  <div className="text-left">
-                    <span className="text-base font-extrabold block text-foreground group-hover:text-primary transition-colors">Create New Workspace</span>
-                    <span className="text-xs text-muted-foreground mt-0.5 block">Add a custom board layout for your team project</span>
-                  </div>
+              {boards.length === 0 && (
+                <div className="bg-card/30 border border-dashed border-border/80 rounded-3xl p-12 text-center space-y-3">
+                  <Grid3x3 className="w-10 h-10 text-muted-foreground/50 mx-auto" />
+                  <h3 className="text-base font-bold text-foreground">
+                    {isFriendView ? `No workspaces found for ${viewingFriendDashboard?.ownerName || "this user"}` : "No workspaces yet"}
+                  </h3>
+                  <p className="text-xs text-muted-foreground max-w-sm mx-auto">
+                    {isFriendView 
+                      ? "This user has not created any project boards or workspaces yet." 
+                      : "Create your first workspace to start organizing your projects and workflows."}
+                  </p>
+                  {!isFriendView && (
+                    <Button onClick={() => setShowCreate(true)} className="mt-2 font-bold">
+                      <Plus size={15} /> Create Workspace
+                    </Button>
+                  )}
                 </div>
-                <div className="hidden sm:block text-xs font-bold text-muted-foreground bg-muted/20 border border-border/30 px-4 py-2.5 rounded-xl group-hover:text-primary group-hover:border-primary/30 transition-all">
-                  Setup Workspace
-                </div>
-              </button>
+              )}
+
+              {/* Create new card placeholder (Personal mode only) */}
+              {!isFriendView && (
+                <button
+                  onClick={() => setShowCreate(true)}
+                  className="group border border-dashed border-border/80 hover:border-primary bg-card/25 hover:bg-primary/5 rounded-3xl p-6 text-muted-foreground hover:text-primary transition-all duration-300 flex flex-col sm:flex-row items-center justify-between gap-4 w-full cursor-pointer hover:shadow-[0_12px_25px_rgba(var(--primary-rgb),0.03)]"
+                >
+                  <div className="flex items-center gap-4">
+                    <div className="w-14 h-14 rounded-2xl bg-muted border border-border/60 flex items-center justify-center group-hover:border-primary/40 group-hover:scale-105 transition-all shadow-sm shrink-0">
+                      <Plus size={22} className="text-muted-foreground group-hover:text-primary transition-colors" />
+                    </div>
+                    <div className="text-left">
+                      <span className="text-base font-extrabold block text-foreground group-hover:text-primary transition-colors">Create New Workspace</span>
+                      <span className="text-xs text-muted-foreground mt-0.5 block">Add a custom board layout for your team project</span>
+                    </div>
+                  </div>
+                  <div className="hidden sm:block text-xs font-bold text-muted-foreground bg-muted/20 border border-border/30 px-4 py-2.5 rounded-xl group-hover:text-primary group-hover:border-primary/30 transition-all">
+                    Setup Workspace
+                  </div>
+                </button>
+              )}
             </>
           )}
         </div>
@@ -602,7 +672,7 @@ export default function WorkspacesPage() {
               }}
               className="relative w-16 h-16 rounded-2xl border flex items-center justify-center text-primary shadow-lg shrink-0 group overflow-hidden"
             >
-              <Sparkles style={{ color: newColor }} size={24} className="relative z-10 animate-bounce duration-1000" />
+              <Sparkles style={{ color: newColor }} size={24} className="relative z-10" />
             </div>
             <DialogTitle className="text-xl font-extrabold tracking-tight text-foreground">Create New Workspace</DialogTitle>
             <p className="text-xs text-muted-foreground max-w-xs">
@@ -703,7 +773,7 @@ export default function WorkspacesPage() {
                       style={{ color: newColor }}
                       className="text-[10px] font-black uppercase tracking-wider flex items-center gap-1"
                     >
-                      <Sparkles size={11} className="animate-pulse" />
+                      <Sparkles size={11} />
                       Chatbot Prompt Generator
                     </span>
                     <button

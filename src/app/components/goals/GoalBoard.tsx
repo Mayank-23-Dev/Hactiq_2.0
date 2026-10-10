@@ -15,9 +15,10 @@ import {
   CheckCircle, 
   Circle, 
   Repeat,
+  Flame,
   MoreHorizontal
 } from "lucide-react";
-import { format } from "date-fns";
+import { format, subMonths } from "date-fns";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
 import { cn } from "@/lib/utils";
@@ -25,14 +26,16 @@ import { PriorityBadge } from "./Shared";
 import { 
   DndContext, 
   closestCorners, 
+  pointerWithin,
+  rectIntersection,
+  CollisionDetection,
   DragEndEvent, 
   DragStartEvent, 
   useDroppable, 
   useSensor, 
   useSensors, 
-  MouseSensor, 
+  PointerSensor, 
   KeyboardSensor,
-  TouchSensor,
   DragOverlay
 } from "@dnd-kit/core";
 import { 
@@ -108,7 +111,7 @@ export function GoalBoard() {
 
   useEffect(() => {
     const checkMobile = () => {
-      setIsMobile(window.innerWidth < 1024);
+      setIsMobile(window.innerWidth < 768);
     };
     checkMobile();
     window.addEventListener("resize", checkMobile);
@@ -151,35 +154,38 @@ export function GoalBoard() {
   };
 
   const moveGoal = (id: string, newStatus: string) => {
-    const lastStageId = customConfig.boardStages[customConfig.boardStages.length - 1]?.id;
-    updateGoal(id, { status: newStatus, completed: newStatus === lastStageId });
+    const lastStageId = sortedStages[sortedStages.length - 1]?.id;
+    const isCompleted = newStatus === "done" || newStatus === lastStageId;
+    updateGoal(id, { status: newStatus, completed: isCompleted });
+    const targetStageName = customConfig.boardStages.find(s => s.id === newStatus)?.name || newStatus;
+    toast.success(`Goal moved to '${targetStageName}'`);
   };
 
   const handleAddNew = (status: string) => {
-    const lastStageId = customConfig.boardStages[customConfig.boardStages.length - 1]?.id;
+    const lastStageId = sortedStages[sortedStages.length - 1]?.id;
     addGoal({
       title: "New Goal",
       category: customConfig.categories[0]?.id || "work",
       priority: customConfig.priorities[1]?.id || "medium",
       notes: "",
-      completed: status === lastStageId,
+      completed: status === lastStageId || status === "done",
       date: dateStr,
       status
     });
   };
 
   const handleQuickAdd = (title: string, status: string) => {
-    const lastStageId = customConfig.boardStages[customConfig.boardStages.length - 1]?.id;
+    const lastStageId = sortedStages[sortedStages.length - 1]?.id;
     addGoal({
       title,
       category: customConfig.categories[0]?.id || "work",
       priority: customConfig.priorities[1]?.id || "medium",
       notes: "",
-      completed: status === lastStageId,
+      completed: status === lastStageId || status === "done",
       date: dateStr,
       status
     });
-    toast.success(`Created goal in '${customConfig.boardStages.find(s => s.id === status)?.name}'`);
+    toast.success(`Created goal in '${customConfig.boardStages.find(s => s.id === status)?.name || status}'`);
   };
 
   const handleArchive = (id: string) => {
@@ -194,23 +200,29 @@ export function GoalBoard() {
     return [...customConfig.boardStages].sort((a, b) => a.order - b.order);
   }, [customConfig.boardStages]);
 
-  // Setup dnd-kit sensors with touch and pointer configurations
+  // Setup dnd-kit sensors with pointer and keyboard configurations
   const sensors = useSensors(
-    useSensor(MouseSensor, {
+    useSensor(PointerSensor, {
       activationConstraint: {
-        distance: 8,
-      },
-    }),
-    useSensor(TouchSensor, {
-      activationConstraint: {
-        delay: 250,
-        tolerance: 5,
+        distance: 5,
       },
     }),
     useSensor(KeyboardSensor, {
       coordinateGetter: sortableKeyboardCoordinates,
     })
   );
+
+  const collisionDetectionStrategy: CollisionDetection = (args) => {
+    const pointerCollisions = pointerWithin(args);
+    if (pointerCollisions.length > 0) {
+      return pointerCollisions;
+    }
+    const intersections = rectIntersection(args);
+    if (intersections.length > 0) {
+      return intersections;
+    }
+    return closestCorners(args);
+  };
 
   const handleDragStart = (event: DragStartEvent) => {
     setActiveId(event.active.id as string);
@@ -227,15 +239,18 @@ export function GoalBoard() {
     const activeGoal = goals.find(g => g.id === goalId);
     if (!activeGoal) return;
 
-    let targetStageId = "";
+    // Check data attached to droppable/sortable
+    let targetStageId = (over.data?.current as any)?.stageId || "";
 
-    const isStage = customConfig.boardStages.some(s => s.id === overId);
-    if (isStage) {
-      targetStageId = overId;
-    } else {
-      const overGoal = goals.find(g => g.id === overId);
-      if (overGoal) {
-        targetStageId = overGoal.status;
+    if (!targetStageId) {
+      const isStage = customConfig.boardStages.some(s => s.id === overId);
+      if (isStage) {
+        targetStageId = overId;
+      } else {
+        const overGoal = goals.find(g => g.id === overId);
+        if (overGoal) {
+          targetStageId = overGoal.status;
+        }
       }
     }
 
@@ -248,10 +263,21 @@ export function GoalBoard() {
     setActiveId(null);
   };
 
+  const thirteenMonthsAgo = useMemo(() => {
+    const d = subMonths(new Date(), 13);
+    d.setHours(0, 0, 0, 0);
+    return d;
+  }, []);
+  const isAtMinDay = selectedDate <= thirteenMonthsAgo;
+
   // Date Navigation handlers
   const handlePrevDay = () => {
     const prev = new Date(selectedDate);
     prev.setDate(prev.getDate() - 1);
+    if (prev < thirteenMonthsAgo) {
+      toast.info("Data is only retained and visible for the last 13 months.");
+      return;
+    }
     setSelectedDate(prev);
   };
 
@@ -303,8 +329,12 @@ export function GoalBoard() {
             <div className="flex items-center border border-border/80 rounded-xl overflow-hidden bg-card shadow-xs">
               <button 
                 onClick={handlePrevDay}
-                className="p-2.5 text-muted-foreground hover:text-foreground hover:bg-muted transition cursor-pointer border-r border-border/80"
-                title="Previous Day"
+                disabled={isAtMinDay}
+                className={cn(
+                  "p-2.5 text-muted-foreground transition border-r border-border/80",
+                  isAtMinDay ? "opacity-30 cursor-not-allowed" : "hover:text-foreground hover:bg-muted cursor-pointer"
+                )}
+                title={isAtMinDay ? "13-month data retention limit reached" : "Previous Day"}
               >
                 <ChevronLeft size={16} />
               </button>
@@ -323,6 +353,7 @@ export function GoalBoard() {
                   <Calendar
                     mode="single"
                     selected={selectedDate}
+                    fromDate={thirteenMonthsAgo}
                     onSelect={(date) => date && setSelectedDate(date)}
                     initialFocus
                   />
@@ -463,7 +494,7 @@ export function GoalBoard() {
         ) : (
           <DndContext 
             sensors={sensors}
-            collisionDetection={closestCorners} 
+            collisionDetection={collisionDetectionStrategy} 
             onDragStart={handleDragStart}
             onDragEnd={handleDragEnd}
             onDragCancel={handleDragCancel}
@@ -471,10 +502,15 @@ export function GoalBoard() {
             {/* Mobile Tab Switcher */}
             <div className={cn(
               "bg-muted/40 p-1.5 rounded-2xl border border-border/60 mb-5 w-full shrink-0 shadow-xs backdrop-blur-xs select-none",
-              boardLayout === "focused" ? "flex" : "flex lg:hidden"
+              boardLayout === "focused" ? "flex" : "flex md:hidden"
             )}>
               {sortedStages.map(stage => {
-                const count = dayGoals.filter(g => g.status === stage.id).length;
+                const count = dayGoals.filter(g => {
+                  if (g.status === stage.id) return true;
+                  if ((stage.id === "done" || stage.id === sortedStages[sortedStages.length - 1]?.id) && g.completed && !customConfig.boardStages.some(s => s.id === g.status)) return true;
+                  if (stage.id === sortedStages[0]?.id && !g.completed && (!g.status || !customConfig.boardStages.some(s => s.id === g.status))) return true;
+                  return false;
+                }).length;
                 const isActive = activeMobileColumn === stage.id;
                 return (
                   <button
@@ -504,24 +540,29 @@ export function GoalBoard() {
             <div 
               ref={scrollContainerRef}
               className={cn(
-                "flex-1 flex gap-5 pb-4 pt-2 -mx-4 px-4 sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0 select-none",
-                boardLayout === "spacious" ? "overflow-x-auto lg:snap-x lg:snap-mandatory scroll-smooth" : "overflow-x-hidden"
+                "flex-1 flex gap-5 pb-4 pt-2 -mx-4 px-4 sm:-mx-6 sm:px-6 md:mx-0 md:px-0 select-none",
+                boardLayout === "spacious" ? "overflow-x-auto md:snap-x md:snap-mandatory scroll-smooth" : "overflow-x-hidden"
               )}
             >
               {sortedStages.map((stage, idx) => {
-                const columnGoals = dayGoals.filter(g => g.status === stage.id);
+                const columnGoals = dayGoals.filter(g => {
+                  if (g.status === stage.id) return true;
+                  if ((stage.id === "done" || stage.id === sortedStages[sortedStages.length - 1]?.id) && g.completed && !customConfig.boardStages.some(s => s.id === g.status)) return true;
+                  if (stage.id === sortedStages[0]?.id && !g.completed && (!g.status || !customConfig.boardStages.some(s => s.id === g.status))) return true;
+                  return false;
+                });
                 const isMobileVisible = activeMobileColumn === stage.id;
                 return (
                   <div 
                     key={stage.id} 
                     className={cn(
                       "snap-center shrink-0 transition-all duration-300 h-full",
-                      boardLayout === "spacious" && "w-[85vw] sm:w-[calc(50vw-2.5rem)] lg:w-auto lg:flex-1 min-w-[270px] xl:min-w-[300px]",
-                      boardLayout === "compact" && "w-[85vw] sm:w-[calc(50vw-2.5rem)] lg:w-auto lg:flex-1 min-w-[180px]",
+                      boardLayout === "spacious" && "w-[85vw] sm:w-[calc(50vw-2.5rem)] md:w-auto md:flex-1 min-w-[270px] xl:min-w-[300px]",
+                      boardLayout === "compact" && "w-[85vw] sm:w-[calc(50vw-2.5rem)] md:w-auto md:flex-1 min-w-[180px]",
                       boardLayout === "focused" && "w-full",
                       boardLayout === "focused"
                         ? (isMobileVisible ? "block" : "hidden")
-                        : (isMobileVisible ? "block lg:block" : "hidden lg:block")
+                        : (isMobileVisible ? "block md:block" : "hidden md:block")
                     )}
                   >
                     <BoardColumn 
@@ -662,8 +703,12 @@ function BoardColumn({
   allGoals: Goal[];
   dateStr: string;
 }) {
-  const { setNodeRef } = useDroppable({
+  const { setNodeRef, isOver } = useDroppable({
     id: status,
+    data: {
+      type: "column",
+      stageId: status
+    }
   });
 
   const [isQuickCreating, setIsQuickCreating] = useState(false);
@@ -708,7 +753,15 @@ function BoardColumn({
           : "bg-primary";
 
   return (
-    <div ref={setNodeRef} className="flex flex-col bg-card/30 backdrop-blur-md rounded-2xl border border-border/60 h-full overflow-hidden shadow-xs hover:border-border/80 transition-colors duration-300">
+    <div 
+      ref={setNodeRef} 
+      className={cn(
+        "flex flex-col bg-card/30 backdrop-blur-md rounded-2xl border h-full overflow-hidden transition-all duration-200",
+        isOver 
+          ? "border-primary ring-2 ring-primary/20 shadow-lg bg-primary/5" 
+          : "border-border/60 hover:border-border/80 shadow-xs"
+      )}
+    >
       {/* Column Header */}
       <div className="px-4.5 py-4 border-b border-border/40 bg-card/40 flex justify-between items-center shrink-0 select-none">
         <div className="flex items-center gap-2.5">
@@ -728,15 +781,22 @@ function BoardColumn({
       </div>
 
       {/* Column Scrollable Content */}
-      <div className="p-3 flex-1 overflow-y-auto space-y-3 flex flex-col justify-start">
+      <div className="p-3 flex-1 overflow-y-auto space-y-3 flex flex-col justify-start min-h-[180px]">
         {goals.length === 0 && !isQuickCreating ? (
           /* Custom styled Empty State */
-          <div className="flex-1 flex flex-col items-center justify-center border border-dashed border-border/60 rounded-xl p-6 text-center bg-card/10 select-none my-2 min-h-[160px] animate-fadeIn">
+          <div className={cn(
+            "flex-1 flex flex-col items-center justify-center border border-dashed rounded-xl p-6 text-center select-none my-2 min-h-[160px] transition-colors",
+            isOver ? "border-primary bg-primary/10" : "border-border/60 bg-card/10"
+          )}>
             <div className="size-9 rounded-full bg-muted flex items-center justify-center text-muted-foreground/80 mb-3 border border-border/20">
               <Plus size={16} />
             </div>
-            <h4 className="text-xs font-semibold text-foreground/80 mb-1">No goals yet</h4>
-            <p className="text-[10px] text-muted-foreground mb-4 max-w-[170px] leading-normal">Add a goal to this column to start tracking your progress.</p>
+            <h4 className="text-xs font-semibold text-foreground/80 mb-1">
+              {isOver ? "Drop goal here" : "No goals yet"}
+            </h4>
+            <p className="text-[10px] text-muted-foreground mb-4 max-w-[170px] leading-normal">
+              {isOver ? `Move to ${title}` : "Add a goal to this column to start tracking your progress."}
+            </p>
             <button 
               onClick={() => setIsQuickCreating(true)}
               className="text-[11px] font-bold px-3 py-1.5 bg-foreground text-background rounded-lg hover:opacity-90 active:scale-95 transition-all cursor-pointer"
@@ -767,11 +827,12 @@ function BoardColumn({
             </div>
           ) : (
             <SortableContext items={goalIds} strategy={verticalListSortingStrategy}>
-              <div className="space-y-3 flex-1">
+              <div className="space-y-3 flex-1 min-h-[60px]">
                 {goals.map(goal => (
                   <SortableGoalCard
                     key={goal.id}
                     goal={goal}
+                    stageId={status}
                     onToggle={onToggle}
                     onEdit={onEdit}
                     onDelete={onDelete}
@@ -834,6 +895,7 @@ function BoardColumn({
 
 function SortableGoalCard({ 
   goal, 
+  stageId,
   onToggle, 
   onEdit, 
   onDelete, 
@@ -846,6 +908,7 @@ function SortableGoalCard({
   dateStr
 }: { 
   goal: Goal;
+  stageId?: string;
   onToggle: (id: string) => void;
   onEdit: (g: Goal) => void;
   onDelete: (id: string) => void;
@@ -864,7 +927,14 @@ function SortableGoalCard({
     transform,
     transition,
     isDragging,
-  } = useSortable({ id: goal.id });
+  } = useSortable({ 
+    id: goal.id,
+    data: {
+      type: "goal",
+      goal,
+      stageId: stageId || goal.status
+    }
+  });
 
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -1047,7 +1117,14 @@ function GoalCardInner({
             title={`Part of recurring streak: ${streakInfo.streak.title}`}
           >
             <Repeat className="size-2.5 stroke-[2.5]" /> 
-            {streakInfo.count > 0 ? `🔥 ${streakInfo.count}d` : "Streak"}
+            {streakInfo.count > 0 ? (
+              <span className="flex items-center gap-0.5">
+                <Flame className="size-2.5 text-amber-500 fill-amber-500/20" />
+                {streakInfo.count}d
+              </span>
+            ) : (
+              "Streak"
+            )}
           </span>
         )}
       </div>

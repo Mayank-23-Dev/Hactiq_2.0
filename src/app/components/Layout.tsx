@@ -2,7 +2,8 @@
 import { useState, useMemo, useEffect, useRef } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import {
-  Bell, Search, X, ChevronDown, LogOut, User, ChevronLeft, ChevronRight, Bot, Send, Trash2, Loader2, AlertTriangle, RefreshCw, Menu, Wallet
+  Search, X, ChevronDown, LogOut, User, ChevronLeft, ChevronRight, Bot, Send, Trash2, Loader2, AlertTriangle, RefreshCw, Menu, Wallet,
+  Eye, ArrowLeft, Check, Users
 } from "lucide-react";
 import { useApp } from "../store";
 import { useAuth } from "../../contexts/AuthContext";
@@ -11,7 +12,14 @@ import { toast } from "sonner";
 import { Particles } from "./ui/particles";
 import { Avatar, AvatarFallback, AvatarImage } from "@/app/components/ui/avatar";
 import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from "./ui/tooltip";
-import { formatDistanceToNow, parseISO } from "date-fns";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "./ui/dropdown-menu";
 import { navItems } from "../../config/navigation";
 import { callGroqAPI } from "../../lib/groq";
 import { useClickOutside } from "../../hooks/useClickOutside";
@@ -22,7 +30,6 @@ interface SidebarInnerProps {
   onToggleSidebar: () => void;
   isMobile: boolean;
   onCloseMobileDrawer?: () => void;
-  unreadCount: number;
   isActive: (path: string) => boolean;
   userProfile: any;
   handleLogout: () => void;
@@ -34,7 +41,6 @@ function SidebarInner({
   onToggleSidebar,
   isMobile,
   onCloseMobileDrawer,
-  unreadCount,
   isActive,
   userProfile,
   handleLogout,
@@ -90,7 +96,6 @@ function SidebarInner({
       <nav className="flex-1 p-2 space-y-1 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {navItems.map((item) => {
           const Icon = item.icon;
-          const badge = item.label === "Activities" ? unreadCount : undefined;
           return (
             <NavItem
               key={item.path}
@@ -99,7 +104,6 @@ function SidebarInner({
               label={item.label}
               active={isActive(item.path)}
               collapsed={!isMobile && isCollapsed}
-              badge={badge}
               onClick={isMobile ? onCloseMobileDrawer : undefined}
             />
           );
@@ -121,7 +125,7 @@ function SidebarInner({
                 >
                   <Avatar className="w-8 h-8 shrink-0">
                     {userProfile.avatarUrl ? (
-                      <AvatarImage src={userProfile.avatarUrl} alt={userProfile.name} className="object-cover" />
+                      <AvatarImage src={userProfile.avatarUrl} alt={userProfile.name} referrerPolicy="no-referrer" className="object-cover" />
                     ) : null}
                     <AvatarFallback className="text-xs font-semibold bg-muted text-foreground">
                       {userProfile.avatar}
@@ -165,7 +169,7 @@ function SidebarInner({
             >
               <Avatar className="w-8 h-8 shrink-0">
                 {userProfile.avatarUrl ? (
-                  <AvatarImage src={userProfile.avatarUrl} alt={userProfile.name} className="object-cover" />
+                  <AvatarImage src={userProfile.avatarUrl} alt={userProfile.name} referrerPolicy="no-referrer" className="object-cover" />
                 ) : null}
                 <AvatarFallback className="text-xs font-semibold bg-muted text-foreground">
                   {userProfile.avatar}
@@ -198,7 +202,20 @@ interface LayoutProps {
 }
 
 export function Layout({ children, title = "Dashboard" }: LayoutProps) {
-  const { theme, setTheme, userProfile, getAvatarColor, activities, markAllActivitiesAsRead, groqApiKey, goals, streakGoals } = useApp();
+  const { 
+    theme, 
+    setTheme, 
+    userProfile, 
+    getAvatarColor, 
+    groqApiKey, 
+    goals, 
+    streakGoals,
+    isFriendView,
+    viewingFriendDashboard,
+    switchToPersonalDashboard,
+    sharedWithMeDashboards,
+    switchToFriendDashboard
+  } = useApp();
   const { logout } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
@@ -218,7 +235,6 @@ export function Layout({ children, title = "Dashboard" }: LayoutProps) {
 
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
-  const [notifOpen, setNotifOpen] = useState(false);
 
   // AI Coach state
   const [isCoachOpen, setIsCoachOpen] = useState(() => {
@@ -301,13 +317,8 @@ export function Layout({ children, title = "Dashboard" }: LayoutProps) {
     toast.success("Web3 Wallet disconnected.");
   };
 
-  const notifRef = useRef<HTMLDivElement>(null);
   const coachRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLDivElement>(null);
-
-  useClickOutside(notifRef, () => {
-    if (notifOpen) setNotifOpen(false);
-  });
 
   useClickOutside(coachRef, () => {
     if (isCoachOpen) setIsCoachOpen(false);
@@ -329,10 +340,10 @@ export function Layout({ children, title = "Dashboard" }: LayoutProps) {
   useEffect(() => {
     const sendReminderNotif = () => {
       const reminderMessages = [
-        "Time check! Keep pushing towards your goals 🚀",
-        "Did you check in on your habits today? Keep tracking! 💧",
+        "Time check! Keep pushing towards your goals.",
+        "Did you check in on your habits today? Keep tracking!",
         "You're doing great! Check your Kanban Board to see what's next.",
-        "Consistency is key! Log your completed goals to keep your streak alive 🔥"
+        "Consistency is key! Log your completed goals to keep your streak alive."
       ];
       const randomMsg = reminderMessages[Math.floor(Math.random() * reminderMessages.length)];
 
@@ -490,12 +501,10 @@ Please ask something related to improving your habits or productivity.
       "gt_boards",
       "gt_columns",
       "gt_tasks",
-      "gt_activity",
       "gt_goals",
       "gt_streak_goals",
       "gt_templates",
       "gt_metadata",
-      "gt_activities",
       "hactiq_coach_messages",
       "hactiq_coach_open"
     ];
@@ -506,7 +515,6 @@ Please ask something related to improving your habits or productivity.
   };
 
   const isActive = (path: string) => location.pathname === path;
-  const unreadCount = useMemo(() => activities.filter(a => !a.read).length, [activities]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey) {
@@ -538,7 +546,6 @@ Please ask something related to improving your habits or productivity.
             onToggleSidebar={toggleSidebar}
             isMobile={true}
             onCloseMobileDrawer={() => setIsMobileDrawerOpen(false)}
-            unreadCount={unreadCount}
             isActive={isActive}
             userProfile={userProfile}
             handleLogout={handleLogout}
@@ -556,7 +563,6 @@ Please ask something related to improving your habits or productivity.
             isCollapsed={isCollapsed}
             onToggleSidebar={toggleSidebar}
             isMobile={false}
-            unreadCount={unreadCount}
             isActive={isActive}
             userProfile={userProfile}
             handleLogout={handleLogout}
@@ -580,6 +586,78 @@ Please ask something related to improving your habits or productivity.
             </button>
 
             <h1 className="font-semibold text-foreground truncate max-w-[150px] sm:max-w-none">{title}</h1>
+
+            {/* Dashboard / Friend Switcher Dropdown */}
+            {(sharedWithMeDashboards.length > 0 || isFriendView) && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${
+                      isFriendView
+                        ? "bg-amber-500/15 border-amber-500/30 text-amber-600 dark:text-amber-400 hover:bg-amber-500/25"
+                        : "bg-muted/50 border-border/80 text-muted-foreground hover:text-foreground hover:bg-muted"
+                    }`}
+                  >
+                    <Users size={12} className={isFriendView ? "text-amber-500" : "text-primary"} />
+                    <span className="max-w-[110px] sm:max-w-[140px] truncate">
+                      {isFriendView ? viewingFriendDashboard?.ownerName : "Personal"}
+                    </span>
+                    <ChevronDown size={11} className="text-muted-foreground" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" className="w-64 p-1.5 shadow-xl border-border bg-popover/95 backdrop-blur-md z-50">
+                  <DropdownMenuLabel className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground px-2 py-1">
+                    Workspace Mode
+                  </DropdownMenuLabel>
+                  <DropdownMenuItem
+                    onClick={() => switchToPersonalDashboard()}
+                    className={`cursor-pointer flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-semibold ${!isFriendView ? "bg-primary/10 text-primary font-bold" : "text-foreground hover:bg-muted/50"}`}
+                  >
+                    <div className="flex items-center gap-2 truncate">
+                      <User size={13} className="shrink-0" />
+                      <span className="truncate">My Personal Workspace</span>
+                    </div>
+                    {!isFriendView && <Check size={13} className="shrink-0 text-primary" />}
+                  </DropdownMenuItem>
+
+                  <DropdownMenuSeparator className="my-1 border-border/50" />
+
+                  <DropdownMenuLabel className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground px-2 py-1">
+                    Shared With You ({sharedWithMeDashboards.length})
+                  </DropdownMenuLabel>
+
+                  {sharedWithMeDashboards.length === 0 ? (
+                    <div className="px-2.5 py-2 text-xs text-muted-foreground italic">
+                      No friend workspaces shared yet.
+                    </div>
+                  ) : (
+                    sharedWithMeDashboards.map(share => {
+                      const isSelected = viewingFriendDashboard?.id === share.id;
+                      return (
+                        <DropdownMenuItem
+                          key={share.id}
+                          onClick={() => switchToFriendDashboard(share)}
+                          className={`cursor-pointer flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-semibold ${isSelected ? "bg-amber-500/15 text-amber-700 dark:text-amber-300 font-bold" : "text-foreground hover:bg-muted/50"}`}
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <div className="w-5 h-5 rounded-full bg-primary/20 text-primary text-[10px] font-bold flex items-center justify-center shrink-0">
+                              {share.ownerAvatar || (share.ownerName ? share.ownerName.slice(0, 2).toUpperCase() : "U")}
+                            </div>
+                            <div className="truncate flex flex-col">
+                              <span className="truncate font-semibold">{share.ownerName}</span>
+                              <span className="text-[9px] text-muted-foreground truncate">{share.ownerEmail}</span>
+                            </div>
+                          </div>
+                          {isSelected && <Check size={13} className="shrink-0 text-amber-600 dark:text-amber-400" />}
+                        </DropdownMenuItem>
+                      );
+                    })
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+
             <div className="flex-1" />
 
             {/* Search */}
@@ -597,40 +675,6 @@ Please ask something related to improving your habits or productivity.
               )}
             </div>
 
-            {/* Notifications */}
-            <div ref={notifRef} className="relative">
-              <button onClick={() => { setNotifOpen(!notifOpen); markAllActivitiesAsRead(); }} className="p-2 text-muted-foreground hover:text-foreground hover:bg-accent rounded-lg transition-colors relative cursor-pointer">
-                <Bell size={16} />
-                {unreadCount > 0 && (
-                  <span className="absolute top-1 right-1 w-2 h-2 bg-primary rounded-full animate-pulse" />
-                )}
-              </button>
-              {notifOpen && (
-                <div className="absolute right-0 top-full mt-2 w-72 bg-popover border border-border rounded-lg shadow-lg z-50 py-2">
-                  <p className="px-3 pb-2 text-sm font-medium border-b border-border">Notifications</p>
-                  {activities.length === 0 ? (
-                    <p className="text-xs text-muted-foreground text-center py-4">No recent activity</p>
-                  ) : (
-                    <div className="max-h-60 overflow-y-auto divide-y divide-border">
-                      {activities.slice(0, 5).map((act) => (
-                        <div key={act.id} className="px-3 py-2 text-xs hover:bg-accent transition-colors">
-                          <p className="text-foreground leading-snug">{act.message}</p>
-                          <p className="text-muted-foreground mt-0.5" style={{ fontSize: 9 }}>
-                            {formatDistanceToNow(parseISO(act.timestamp), { addSuffix: true })}
-                          </p>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                  <div className="border-t border-border mt-1 pt-1 text-center">
-                    <Link to="/activities" onClick={() => setNotifOpen(false)} className="text-xs text-primary hover:underline font-semibold py-1.5 block">
-                      View all activities
-                    </Link>
-                  </div>
-                </div>
-              )}
-            </div>
-
             {/* Theme toggle */}
             <ThemeToggle />
           </header>
@@ -638,6 +682,7 @@ Please ask something related to improving your habits or productivity.
           {/* Content */}
           <main className="flex-1 overflow-y-auto relative z-10 bg-transparent flex flex-col">
             <EmailVerificationBanner />
+            <FriendViewBanner />
             <div className="flex-1">
               {children}
             </div>
@@ -654,7 +699,7 @@ Please ask something related to improving your habits or productivity.
           className="fixed bottom-6 right-6 z-40 p-4 bg-primary text-primary-foreground rounded-full shadow-2xl hover:scale-105 transition-all duration-200 cursor-pointer flex items-center justify-center border border-primary/20 hover:bg-primary/95"
           aria-label="Open Hactiq Coach"
         >
-          <Bot size={22} className="animate-pulse" />
+          <Bot size={22} />
         </button>
       )}
 
@@ -807,37 +852,10 @@ function NavItem({ to, icon, label, active, collapsed, badge, onClick }: {
 }
 
 function EmailVerificationBanner() {
-  const { user, emailVerified, creationTime, resendVerification } = useAuth();
+  const { user, emailVerified, resendVerification } = useAuth();
   const [isDismissed, setIsDismissed] = useState(false);
-  const [timeLeft, setTimeLeft] = useState<string>("");
 
-  useEffect(() => {
-    if (!user || emailVerified || !creationTime || isDismissed) return;
-
-    const ONE_HOUR = 60 * 60 * 1000;
-    const createdAt = new Date(creationTime).getTime();
-    const expiresAt = createdAt + ONE_HOUR;
-
-    const updateTimer = () => {
-      const now = Date.now();
-      const diff = expiresAt - now;
-
-      if (diff <= 0) {
-        setTimeLeft("expired");
-        return;
-      }
-
-      const minutes = Math.floor(diff / 60000);
-      const seconds = Math.floor((diff % 60000) / 1000);
-      setTimeLeft(`${minutes}m ${seconds}s`);
-    };
-
-    updateTimer();
-    const timer = setInterval(updateTimer, 1000);
-    return () => clearInterval(timer);
-  }, [user, emailVerified, creationTime, isDismissed]);
-
-  if (!user || emailVerified || !creationTime || isDismissed) return null;
+  if (!user || emailVerified || isDismissed) return null;
 
   return (
     <div className="bg-amber-500/10 border-b border-amber-500/20 px-6 py-2.5 text-xs text-amber-200 flex items-center justify-between gap-4 z-30 select-none animate-in fade-in slide-in-from-top duration-250 shrink-0">
@@ -845,7 +863,7 @@ function EmailVerificationBanner() {
         <div className="flex items-center gap-2">
           <AlertTriangle className="w-4 h-4 shrink-0 text-amber-400" />
           <span className="leading-snug">
-            Please verify your email within <span className="font-bold text-white font-mono">{timeLeft}</span> or your account will be deleted.
+            Please verify your email address to secure your account.
           </span>
         </div>
         <button
@@ -863,6 +881,40 @@ function EmailVerificationBanner() {
       >
         <X className="w-4 h-4" />
       </button>
+    </div>
+  );
+}
+
+function FriendViewBanner() {
+  const { isFriendView, viewingFriendDashboard, switchToPersonalDashboard } = useApp();
+
+  if (!isFriendView || !viewingFriendDashboard) return null;
+
+  return (
+    <div className="bg-amber-500/10 dark:bg-amber-500/15 border-b border-amber-500/30 px-4 sm:px-6 py-2.5 text-xs text-amber-900 dark:text-amber-200 flex flex-wrap items-center justify-between gap-3 z-30 select-none animate-in fade-in slide-in-from-top duration-200 shrink-0">
+      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+        <div className="w-6 h-6 rounded-md bg-amber-500/20 border border-amber-500/30 flex items-center justify-center text-amber-600 dark:text-amber-400 font-bold shrink-0">
+          <Eye className="w-3.5 h-3.5" />
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+          <span className="font-extrabold text-amber-700 dark:text-amber-300">
+            Friend View: {viewingFriendDashboard.ownerName}&apos;s Workspace
+          </span>
+          <span className="text-muted-foreground hidden sm:inline">
+            ({viewingFriendDashboard.ownerEmail}) • Read-only viewer access across all pages.
+          </span>
+        </div>
+      </div>
+      <div className="flex items-center gap-2 shrink-0">
+        <button
+          type="button"
+          onClick={switchToPersonalDashboard}
+          className="px-3 py-1 rounded-md bg-amber-500/25 hover:bg-amber-500/35 border border-amber-500/30 text-amber-900 dark:text-amber-100 hover:text-amber-950 dark:hover:text-white font-semibold transition cursor-pointer flex items-center gap-1.5 shrink-0 text-xs shadow-xs"
+        >
+          <ArrowLeft className="w-3 h-3" />
+          <span>Back to My Workspace</span>
+        </button>
+      </div>
     </div>
   );
 }

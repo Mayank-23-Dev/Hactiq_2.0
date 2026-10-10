@@ -2,21 +2,32 @@ import React, { useState } from "react";
 import { createPortal } from "react-dom";
 import { Layout } from "../Layout";
 import { useApp, Goal } from "../../store";
-import { ChevronLeft, ChevronRight, X, Edit2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, X, Edit2, CheckCircle2, Circle } from "lucide-react";
 import { format, addMonths, subMonths, startOfMonth, endOfMonth, 
   startOfWeek, endOfWeek, eachDayOfInterval, isSameMonth, 
   isSameDay, isToday, parseISO
 } from "date-fns";
+import { toast } from "sonner";
 import { EditGoalDialog } from "./EditGoalDialog";
 import { PriorityBadge } from "./Shared";
 
 export function CalendarView() {
-  const { goals, dailyMetadata, customConfig } = useApp();
+  const { goals, dailyMetadata, customConfig, toggleGoal } = useApp();
   const [currentDate, setCurrentDate] = useState(new Date());
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const [editingGoal, setEditingGoal] = useState<Goal | null>(null);
 
-  const prevMonth = () => setCurrentDate(subMonths(currentDate, 1));
+  const thirteenMonthsAgo = subMonths(new Date(), 13);
+  const minMonthDate = startOfMonth(thirteenMonthsAgo);
+  const isAtMinMonth = startOfMonth(currentDate) <= minMonthDate;
+
+  const prevMonth = () => {
+    if (isAtMinMonth) {
+      toast.info("Data is only retained and visible for the last 13 months.");
+      return;
+    }
+    setCurrentDate(subMonths(currentDate, 1));
+  };
   const nextMonth = () => setCurrentDate(addMonths(currentDate, 1));
   const goToToday = () => setCurrentDate(new Date());
 
@@ -51,9 +62,16 @@ export function CalendarView() {
         <div className="flex flex-col md:flex-row justify-between items-center mb-8 gap-4">
           <h1 className="text-3xl font-extrabold text-foreground">Goal Calendar</h1>
           <div className="flex items-center space-x-2">
-            <button onClick={prevMonth} className="p-2 hover:bg-accent rounded-full transition"><ChevronLeft size={20} /></button>
+            <button 
+              onClick={prevMonth} 
+              disabled={isAtMinMonth}
+              className={`p-2 rounded-full transition ${isAtMinMonth ? "opacity-30 cursor-not-allowed" : "hover:bg-accent"}`}
+              title={isAtMinMonth ? "13-month data retention limit reached" : "Previous Month"}
+            >
+              <ChevronLeft size={20} />
+            </button>
             <h2 className="text-xl font-bold w-48 text-center">{format(currentDate, "MMMM yyyy")}</h2>
-            <button onClick={nextMonth} className="p-2 hover:bg-accent rounded-full transition"><ChevronRight size={20} /></button>
+            <button onClick={nextMonth} className="p-2 hover:bg-accent rounded-full transition" title="Next Month"><ChevronRight size={20} /></button>
             <button onClick={goToToday} className="ml-4 bg-secondary hover:bg-secondary/80 text-secondary-foreground font-semibold py-1.5 px-4 rounded-lg transition text-sm">Today</button>
           </div>
         </div>
@@ -138,8 +156,21 @@ export function CalendarView() {
               ) : (
                 dayGoals.map(g => (
                   <div key={g.id} className="flex items-center justify-between p-2 border border-border rounded-lg bg-background group">
-                    <span className={g.completed ? "line-through text-muted-foreground" : "font-medium"}>{g.title}</span>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0 mr-2">
+                      <button
+                        onClick={() => toggleGoal(g.id)}
+                        className="text-primary hover:scale-110 transition shrink-0"
+                        title={g.completed ? "Mark incomplete" : "Mark complete"}
+                      >
+                        {g.completed ? (
+                          <CheckCircle2 size={18} className="text-emerald-500" />
+                        ) : (
+                          <Circle size={18} className="text-muted-foreground hover:text-foreground" />
+                        )}
+                      </button>
+                      <span className={`truncate ${g.completed ? "line-through text-muted-foreground" : "font-medium"}`}>{g.title}</span>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
                       <PriorityBadge priorityId={g.priority} customConfig={customConfig} />
                       <button onClick={() => handleEditGoalClick(g)} className="p-1.5 text-muted-foreground hover:bg-accent rounded-md md:opacity-0 md:group-hover:opacity-100 transition-opacity" title="Edit Goal">
                         <Edit2 size={14} />

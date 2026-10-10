@@ -8,6 +8,8 @@ export interface RealtimeTableOptions<T> {
   mapRow?: (row: any) => T;
   guestData?: T[];
   primaryKeyField?: string; // Optional custom primary key column in the database table (e.g. "date")
+  customFetch?: (userId: string) => Promise<any[]>;
+  shouldAcceptRow?: (row: any, userId: string) => boolean;
 }
 
 export function useRealtimeTable<T extends { id: string | number }>(
@@ -25,6 +27,12 @@ export function useRealtimeTable<T extends { id: string | number }>(
   const guestDataRef = useRef(options.guestData);
   guestDataRef.current = options.guestData;
 
+  const customFetchRef = useRef(options.customFetch);
+  customFetchRef.current = options.customFetch;
+
+  const shouldAcceptRowRef = useRef(options.shouldAcceptRow);
+  shouldAcceptRowRef.current = options.shouldAcceptRow;
+
   useEffect(() => {
     if (!userId) {
       setData(guestDataRef.current || []);
@@ -40,17 +48,24 @@ export function useRealtimeTable<T extends { id: string | number }>(
     const fetchData = async () => {
       setIsLoading(true);
       try {
-        let query = supabase.from(tableName).select("*");
-        if (filterField) {
-          query = query.eq(filterField, userId);
-        }
-        if (orderByField) {
-          query = query.order(orderByField, { ascending: !orderDescending });
-        }
-        const { data: result, error } = await query;
-        if (error) throw error;
-        if (result) {
-          setData(result.map(mapper));
+        if (customFetchRef.current) {
+          const result = await customFetchRef.current(userId);
+          if (result) {
+            setData(result.map(mapper));
+          }
+        } else {
+          let query = supabase.from(tableName).select("*");
+          if (filterField) {
+            query = query.eq(filterField, userId);
+          }
+          if (orderByField) {
+            query = query.order(orderByField, { ascending: !orderDescending });
+          }
+          const { data: result, error } = await query;
+          if (error) throw error;
+          if (result) {
+            setData(result.map(mapper));
+          }
         }
       } catch (err) {
         console.error(`Error loading ${tableName} data:`, err);
@@ -76,8 +91,10 @@ export function useRealtimeTable<T extends { id: string | number }>(
         },
         (payload) => {
           const mapper = mapRowRef.current || ((row: any) => row as T);
+          const shouldAccept = shouldAcceptRowRef.current;
           
           if (payload.eventType === "INSERT") {
+            if (shouldAccept && !shouldAccept(payload.new, userId)) return;
             const newRow = mapper(payload.new);
             setData((prev) => {
               if (prev.some((row) => row.id === newRow.id)) return prev;
@@ -85,6 +102,10 @@ export function useRealtimeTable<T extends { id: string | number }>(
               return [newRow, ...prev];
             });
           } else if (payload.eventType === "UPDATE") {
+            if (shouldAccept && !shouldAccept(payload.new, userId)) {
+              setData((prev) => prev.filter((row) => row.id !== payload.new.id));
+              return;
+            }
             const updatedRow = mapper(payload.new);
             setData((prev) =>
               prev.map((row) => (row.id === updatedRow.id ? updatedRow : row))

@@ -2,9 +2,9 @@
 import React, { useState, useEffect } from "react";
 import { Layout } from "./Layout";
 import { useApp, Priority, StreakGoal } from "../store";
-import { Plus, Trash2, Calendar as CalendarIcon, Target, Play, Pause, Repeat } from "lucide-react";
+import { Plus, Trash2, Calendar as CalendarIcon, Target, Play, Pause, Repeat, Edit2 } from "lucide-react";
 import { toast } from "sonner";
-import { format, addMonths } from "date-fns";
+import { format, addMonths, subMonths } from "date-fns";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { PriorityBadge } from "./goals/Shared";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -22,6 +22,19 @@ const parseDateString = (dateStr: string) => {
 export function StreakGoals() {
   const { streakGoals, addStreakGoal, updateStreakGoal, deleteStreakGoal, goals, customConfig } = useApp();
   const [showAddModal, setShowAddModal] = useState(false);
+
+  // Edit habit state
+  const [editingStreak, setEditingStreak] = useState<StreakGoal | null>(null);
+  const [editTitle, setEditTitle] = useState("");
+  const [editCategory, setEditCategory] = useState("");
+  const [editPriority, setEditPriority] = useState("");
+  const [editNotes, setEditNotes] = useState("");
+  const [editFrequency, setEditFrequency] = useState<StreakGoal["frequency"]>("daily");
+  const [editStartDate, setEditStartDate] = useState("");
+  const [editEndDate, setEditEndDate] = useState("");
+  const [editCustomDays, setEditCustomDays] = useState<number[]>([]);
+  const [isEditStartOpen, setIsEditStartOpen] = useState(false);
+  const [isEditEndOpen, setIsEditEndOpen] = useState(false);
 
   // Confirmation state
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -84,6 +97,49 @@ export function StreakGoals() {
     );
   };
 
+  const handleOpenEditModal = (sg: StreakGoal) => {
+    setEditingStreak(sg);
+    setEditTitle(sg.title);
+    setEditCategory(sg.category);
+    setEditPriority(sg.priority);
+    setEditNotes(sg.notes || "");
+    setEditFrequency(sg.frequency);
+    setEditStartDate(sg.startDate);
+    setEditEndDate(sg.endDate);
+    setEditCustomDays(sg.customDays || []);
+  };
+
+  const toggleEditDay = (dayIndex: number) => {
+    setEditCustomDays(prev => 
+      prev.includes(dayIndex) ? prev.filter(d => d !== dayIndex) : [...prev, dayIndex]
+    );
+  };
+
+  const handleEditSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingStreak) return;
+    if (new Date(editStartDate) > new Date(editEndDate)) {
+      return toast.error("End date must be after start date.");
+    }
+    if (editFrequency === "custom" && editCustomDays.length === 0) {
+      return toast.error("Select at least one day for custom frequency.");
+    }
+
+    updateStreakGoal(editingStreak.id, { 
+      title: editTitle, 
+      category: editCategory, 
+      priority: editPriority, 
+      notes: editNotes, 
+      startDate: editStartDate, 
+      endDate: editEndDate, 
+      frequency: editFrequency, 
+      customDays: editFrequency === "custom" ? editCustomDays : undefined
+    });
+    
+    setEditingStreak(null);
+    toast.success("Habit updated successfully!");
+  };
+
   // Helper to calculate progress
   const getProgress = (streakId: string) => {
     const streakInstances = goals.filter(g => g.streakId === streakId);
@@ -119,6 +175,13 @@ export function StreakGoals() {
                   <div className="flex justify-between items-start mb-2">
                     <h3 className="font-bold text-lg text-foreground">{sg.title}</h3>
                     <div className="flex gap-1">
+                      <button 
+                        onClick={() => handleOpenEditModal(sg)}
+                        className="p-1.5 text-muted-foreground hover:bg-accent rounded-md transition"
+                        title="Edit Habit"
+                      >
+                        <Edit2 size={16} />
+                      </button>
                       <button 
                         onClick={() => updateStreakGoal(sg.id, { active: !sg.active })}
                         className="p-1.5 text-muted-foreground hover:bg-accent rounded-md transition"
@@ -233,6 +296,7 @@ export function StreakGoals() {
                       <Calendar
                         mode="single"
                         selected={parseDateString(startDate)}
+                        fromDate={subMonths(new Date(), 13)}
                         onSelect={(date) => {
                           if (date) {
                             setStartDate(format(date, "yyyy-MM-dd"));
@@ -322,6 +386,170 @@ export function StreakGoals() {
               <div className="flex gap-2 pt-2">
                 <button type="button" onClick={() => setShowAddModal(false)} className="flex-1 py-2 bg-secondary text-secondary-foreground rounded-lg transition">Cancel</button>
                 <button type="submit" className="flex-1 bg-primary text-primary-foreground font-bold py-2 rounded-lg transition">Create Streak</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* EDIT HABIT MODAL */}
+      {editingStreak && (
+        <div className="fixed inset-0 bg-black/50 z-[100] flex items-center justify-center p-4">
+          <div className="bg-card rounded-xl shadow-2xl max-w-lg w-full p-6 border border-border max-h-[90vh] overflow-y-auto">
+            <h2 className="text-2xl font-bold mb-4">Edit Habit</h2>
+            <form onSubmit={handleEditSubmit} className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium mb-1">Title</label>
+                <input 
+                  type="text" 
+                  value={editTitle}
+                  onChange={(e) => setEditTitle(e.target.value)}
+                  required 
+                  className="w-full px-3 py-2 bg-background border border-input rounded-lg outline-none" 
+                  placeholder="e.g. Read 10 pages"
+                />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium mb-1">Category</label>
+                  <Select value={editCategory} onValueChange={setEditCategory}>
+                    <SelectTrigger className="w-full">
+                      <SelectValue placeholder="Category" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {customConfig.categories.map(c => (
+                        <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium mb-1">Priority</label>
+                  <Select value={editPriority} onValueChange={setEditPriority}>
+                    <SelectTrigger className="w-full">
+                      <SelectValue placeholder="Priority" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {customConfig.priorities.map(p => (
+                        <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium mb-1">Start Date</label>
+                  <Popover open={isEditStartOpen} onOpenChange={setIsEditStartOpen}>
+                    <PopoverTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className={cn(
+                          "w-full justify-start text-left font-normal h-10 px-3 py-2 bg-background border border-input rounded-lg",
+                          !editStartDate && "text-muted-foreground"
+                        )}
+                      >
+                        <CalendarIcon className="mr-2 h-4 w-4 text-muted-foreground" />
+                        {editStartDate ? format(parseDateString(editStartDate)!, "PPP") : <span>Pick a date</span>}
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-auto p-0 z-[110]" align="start">
+                      <Calendar
+                        mode="single"
+                        selected={parseDateString(editStartDate)}
+                        fromDate={subMonths(new Date(), 13)}
+                        onSelect={(date) => {
+                          if (date) {
+                            setEditStartDate(format(date, "yyyy-MM-dd"));
+                            setIsEditStartOpen(false);
+                          }
+                        }}
+                        initialFocus
+                      />
+                    </PopoverContent>
+                  </Popover>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium mb-1">End Date</label>
+                  <Popover open={isEditEndOpen} onOpenChange={setIsEditEndOpen}>
+                    <PopoverTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className={cn(
+                          "w-full justify-start text-left font-normal h-10 px-3 py-2 bg-background border border-input rounded-lg",
+                          !editEndDate && "text-muted-foreground"
+                        )}
+                      >
+                        <CalendarIcon className="mr-2 h-4 w-4 text-muted-foreground" />
+                        {editEndDate ? format(parseDateString(editEndDate)!, "PPP") : <span>Pick a date</span>}
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-auto p-0 z-[110]" align="start">
+                      <Calendar
+                        mode="single"
+                        selected={parseDateString(editEndDate)}
+                        onSelect={(date) => {
+                          if (date) {
+                            setEditEndDate(format(date, "yyyy-MM-dd"));
+                            setIsEditEndOpen(false);
+                          }
+                        }}
+                        initialFocus
+                      />
+                    </PopoverContent>
+                  </Popover>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium mb-1">Frequency</label>
+                <Select value={editFrequency} onValueChange={(val: any) => setEditFrequency(val)}>
+                  <SelectTrigger className="w-full mb-2">
+                    <SelectValue placeholder="Select frequency" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="daily">Daily</SelectItem>
+                    <SelectItem value="weekdays">Weekdays (Mon-Fri)</SelectItem>
+                    <SelectItem value="weekends">Weekends (Sat-Sun)</SelectItem>
+                    <SelectItem value="custom">Custom Days</SelectItem>
+                  </SelectContent>
+                </Select>
+                
+                {editFrequency === "custom" && (
+                  <div className="flex gap-2 mt-2">
+                    {daysOfWeek.map((day, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => toggleEditDay(idx)}
+                        className={`w-8 h-8 rounded-full text-xs font-bold transition-colors ${
+                          editCustomDays.includes(idx) ? "bg-primary text-primary-foreground" : "bg-accent text-muted-foreground border border-border"
+                        }`}
+                      >
+                        {day}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium mb-1">Notes</label>
+                <textarea 
+                  value={editNotes}
+                  onChange={(e) => setEditNotes(e.target.value)}
+                  rows={2} 
+                  className="w-full px-3 py-2 bg-background border border-input rounded-lg outline-none"
+                  placeholder="Additional notes or motivation..."
+                />
+              </div>
+              
+              <div className="flex gap-2 pt-2">
+                <button type="button" onClick={() => setEditingStreak(null)} className="flex-1 py-2 bg-secondary text-secondary-foreground rounded-lg transition">Cancel</button>
+                <button type="submit" className="flex-1 bg-primary text-primary-foreground font-bold py-2 rounded-lg transition">Save Changes</button>
               </div>
             </form>
           </div>

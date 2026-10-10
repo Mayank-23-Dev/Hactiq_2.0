@@ -1,5 +1,4 @@
-// src/app/components/settings/ProfileTab.tsx
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useAuth } from "../../../contexts/AuthContext";
 import { Avatar, AvatarFallback, AvatarImage } from "@/app/components/ui/avatar";
 import { Label } from "@/app/components/ui/label";
@@ -17,6 +16,13 @@ export function ProfileTab() {
   const [avatarUrl, setAvatarUrl] = useState(userProfile.avatarUrl || "");
   const [isEmailDialogOpen, setIsEmailDialogOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setName(userProfile.name);
+    setEmail(userProfile.email);
+    setBio(userProfile.bio || "");
+    setAvatarUrl(userProfile.avatarUrl || "");
+  }, [userProfile.name, userProfile.email, userProfile.bio, userProfile.avatarUrl]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -116,7 +122,7 @@ export function ProfileTab() {
             <div className="relative group mb-6">
               <Avatar className="w-32 h-32 border-2 border-primary/40 shadow-xl group-hover:border-primary transition-all duration-300">
                 {avatarUrl ? (
-                  <AvatarImage src={avatarUrl} alt={name} className="object-cover" />
+                  <AvatarImage src={avatarUrl} alt={name} referrerPolicy="no-referrer" className="object-cover" />
                 ) : null}
                 <AvatarFallback className="text-4xl font-bold bg-primary/20 text-primary">
                   {userProfile.avatar}

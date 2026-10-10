@@ -1,7 +1,9 @@
 import { useState, useEffect, useMemo } from "react";
-import { X, Trash2, Plus, Check, Calendar as CalendarIcon, Tag, User, Paperclip, MessageSquare, ChevronDown, ChevronUp } from "lucide-react";
+import { X, Trash2, Plus, Check, Calendar as CalendarIcon, Tag, User, Paperclip, MessageSquare, ChevronDown, ChevronUp, Send, Clock } from "lucide-react";
 import { toast } from "sonner";
 import { useApp, Task, Priority } from "../store";
+import { useAuth } from "../../contexts/AuthContext";
+import { Avatar, AvatarFallback, AvatarImage } from "@/app/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -55,7 +57,25 @@ const DEFAULT_LABELS = [
 const RANDOM_COLORS = ["#6366f1", "#8b5cf6", "#3b82f6", "#ef4444", "#14b8a6", "#f59e0b", "#ec4899", "#10b981", "#6b7280"];
 
 export function TaskDetail({ task, onClose }: TaskDetailProps) {
-  const { boards, columns, moveTask, updateTask, deleteTask, getAvatarColor, customConfig, updateCustomConfig } = useApp();
+  const { 
+    boards, 
+    columns, 
+    moveTask, 
+    updateTask, 
+    deleteTask, 
+    getAvatarColor, 
+    customConfig, 
+    updateCustomConfig,
+    boardMembers,
+    fetchBoardMembers,
+    taskComments,
+    fetchTaskComments,
+    addTaskComment,
+    deleteTaskComment
+  } = useApp();
+
+  const { uid, userProfile } = useAuth();
+
   const [title, setTitle] = useState(task.title);
   const [description, setDescription] = useState(task.description || "");
   const [priority, setPriority] = useState<Priority>(task.priority || "medium");
@@ -66,6 +86,10 @@ export function TaskDetail({ task, onClose }: TaskDetailProps) {
   const [subtasks, setSubtasks] = useState(task.subtasks || []);
   const [newSubtask, setNewSubtask] = useState("");
   
+  // Task Comments State
+  const [commentText, setCommentText] = useState("");
+  const [isPostingComment, setIsPostingComment] = useState(false);
+
   const [showAssigneeMenu, setShowAssigneeMenu] = useState(false);
   const [showLabelMenu, setShowLabelMenu] = useState(false);
   const [showPriorityMenu, setShowPriorityMenu] = useState(false);
@@ -92,10 +116,66 @@ export function TaskDetail({ task, onClose }: TaskDetailProps) {
     return boardColumns.find(c => c.id === task.columnId);
   }, [boardColumns, task.columnId]);
 
-  // Load configuration items dynamically from store config or defaults
+  // Load comments and board members on open
+  useEffect(() => {
+    fetchTaskComments(task.id);
+    fetchBoardMembers(task.boardId);
+  }, [task.id, task.boardId, fetchTaskComments, fetchBoardMembers]);
+
+  const comments = taskComments[task.id] || [];
+
+  // Combine Board Owner + Board Members into Assignees
+  const boardCollabs = boardMembers[task.boardId] || [];
   const allConfigAssignees = useMemo(() => {
-    return customConfig?.assignees || DEFAULT_ASSIGNEES;
-  }, [customConfig?.assignees]);
+    const list: { id: string; name: string; role: string; avatar?: string }[] = [];
+    const seen = new Set<string>();
+
+    // Add board owner
+    const isOwner = !board?.userId || board.userId === uid;
+    const ownerName = isOwner ? (userProfile?.name || "You") : (board?.ownerName || "Board Owner");
+    const ownerAvatar = isOwner 
+      ? (userProfile?.avatar || (userProfile?.name ? userProfile.name.slice(0, 2).toUpperCase() : "ME")) 
+      : (board?.ownerAvatar || (board?.ownerName ? board.ownerName.slice(0, 2).toUpperCase() : "OW"));
+    const ownerId = board?.userId || uid || "owner";
+
+    list.push({
+      id: ownerId,
+      name: isOwner ? `${ownerName} (You)` : ownerName,
+      role: "Owner",
+      avatar: ownerAvatar
+    });
+    seen.add(ownerId);
+
+    // Add accepted board members
+    boardCollabs.forEach(m => {
+      const memberId = m.userId || m.email || m.id;
+      if (memberId && !seen.has(memberId)) {
+        list.push({
+          id: memberId,
+          name: m.name || m.email || "Collaborator",
+          role: m.role === "editor" ? "Editor" : "Viewer",
+          avatar: m.avatar || "U"
+        });
+        seen.add(memberId);
+      }
+    });
+
+    // Add customConfig assignees fallback
+    const fallbackAssignees = customConfig?.assignees || DEFAULT_ASSIGNEES;
+    fallbackAssignees.forEach(a => {
+      if (!seen.has(a.id)) {
+        list.push({
+          id: a.id,
+          name: a.name,
+          role: a.role || "Team Member",
+          avatar: a.name.slice(0, 2).toUpperCase()
+        });
+        seen.add(a.id);
+      }
+    });
+
+    return list;
+  }, [board?.userId, uid, userProfile, boardCollabs, customConfig?.assignees]);
 
   const allConfigLabels = useMemo(() => {
     const boardId = task.boardId;
@@ -130,6 +210,17 @@ export function TaskDetail({ task, onClose }: TaskDetailProps) {
     setSubtasks(task.subtasks || []);
   }, [task]);
 
+  const handlePostComment = async () => {
+    if (!commentText.trim()) return;
+    setIsPostingComment(true);
+    try {
+      await addTaskComment(task.id, commentText);
+      setCommentText("");
+    } finally {
+      setIsPostingComment(false);
+    }
+  };
+
   const handleSave = () => {
     updateTask(task.id, { 
       title: title.trim(), 
@@ -152,16 +243,22 @@ export function TaskDetail({ task, onClose }: TaskDetailProps) {
 
   const addSubtask = () => {
     if (!newSubtask.trim()) return;
-    setSubtasks(prev => [...prev, { id: `s${Date.now()}`, title: newSubtask.trim(), done: false }]);
+    const nextSubtasks = [...subtasks, { id: `s${Date.now()}`, title: newSubtask.trim(), done: false }];
+    setSubtasks(nextSubtasks);
     setNewSubtask("");
+    updateTask(task.id, { subtasks: nextSubtasks });
   };
 
   const toggleSubtask = (id: string) => {
-    setSubtasks(prev => prev.map(s => s.id === id ? { ...s, done: !s.done } : s));
+    const nextSubtasks = subtasks.map(s => s.id === id ? { ...s, done: !s.done } : s);
+    setSubtasks(nextSubtasks);
+    updateTask(task.id, { subtasks: nextSubtasks });
   };
 
   const removeSubtask = (id: string) => {
-    setSubtasks(prev => prev.filter(s => s.id !== id));
+    const nextSubtasks = subtasks.filter(s => s.id !== id);
+    setSubtasks(nextSubtasks);
+    updateTask(task.id, { subtasks: nextSubtasks });
   };
 
   const moveSubtask = (index: number, direction: "up" | "down") => {
@@ -683,6 +780,101 @@ export function TaskDetail({ task, onClose }: TaskDetailProps) {
                   className="cursor-pointer rounded-xl h-10 w-10 text-white hover:opacity-90 active:scale-95"
                 >
                   <Plus size={16} />
+                </Button>
+              </div>
+            </div>
+
+            {/* Task Discussion & Comments */}
+            <div className="space-y-3 pt-4 border-t border-border/40 relative z-10">
+              <div className="flex items-center justify-between">
+                <Label className="text-[10px] font-black uppercase tracking-wider text-muted-foreground/80 flex items-center gap-1.5">
+                  <MessageSquare size={13} className="text-primary" />
+                  Team Discussion ({comments.length})
+                </Label>
+                <span className="text-[10px] text-muted-foreground">Real-time comments</span>
+              </div>
+
+              {/* Comments Feed */}
+              <div className="space-y-2.5 max-h-56 overflow-y-auto pr-1">
+                {comments.length === 0 ? (
+                  <p className="text-xs text-muted-foreground italic py-3 text-center bg-muted/20 rounded-xl border border-dashed border-border/40">
+                    No comments yet. Start the team discussion below!
+                  </p>
+                ) : (
+                  comments.map(c => {
+                    const isAuthor = c.userId === uid;
+                    const dateFormatted = c.createdAt ? format(new Date(c.createdAt), "MMM d, h:mm a") : "";
+                    return (
+                      <div 
+                        key={c.id} 
+                        className={`p-3 rounded-2xl border text-xs space-y-1.5 transition ${
+                          isAuthor ? "bg-primary/5 border-primary/20" : "bg-card/60 border-border/50"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            {c.userAvatarUrl ? (
+                              <Avatar className="w-6 h-6 shrink-0">
+                                <AvatarImage src={c.userAvatarUrl} alt={c.userName} referrerPolicy="no-referrer" className="object-cover" />
+                                <AvatarFallback 
+                                  className="text-[10px] font-bold text-white"
+                                  style={{ backgroundColor: isAuthor ? themeColor : "#64748b" }}
+                                >
+                                  {c.userAvatar || "U"}
+                                </AvatarFallback>
+                              </Avatar>
+                            ) : (
+                              <div 
+                                className="w-6 h-6 rounded-full flex items-center justify-center font-bold text-[10px] text-white shrink-0"
+                                style={{ backgroundColor: isAuthor ? themeColor : "#64748b" }}
+                              >
+                                {c.userAvatar || "U"}
+                              </div>
+                            )}
+                            <span className="font-bold text-foreground truncate">{c.userName || "Team Member"}</span>
+                            <span className="text-[10px] text-muted-foreground shrink-0">{dateFormatted}</span>
+                          </div>
+
+                          {isAuthor && (
+                            <button
+                              type="button"
+                              onClick={() => deleteTaskComment(c.id, task.id)}
+                              className="text-muted-foreground hover:text-destructive p-1 rounded transition cursor-pointer shrink-0"
+                              title="Delete comment"
+                            >
+                              <Trash2 size={12} />
+                            </button>
+                          )}
+                        </div>
+                        <p className="text-foreground/90 pl-8 leading-relaxed whitespace-pre-wrap">{c.commentText}</p>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
+              {/* Add Comment Input */}
+              <div className="flex gap-2 pt-1">
+                <Input
+                  value={commentText}
+                  onChange={e => setCommentText(e.target.value)}
+                  onKeyDown={e => {
+                    if (e.key === "Enter" && !e.shiftKey) {
+                      e.preventDefault();
+                      handlePostComment();
+                    }
+                  }}
+                  placeholder="Leave a comment or update for the team..."
+                  className="bg-muted/10 border-border/40 focus-visible:ring-primary/45 rounded-xl h-10 text-xs flex-1"
+                />
+                <Button 
+                  type="button" 
+                  onClick={handlePostComment}
+                  disabled={isPostingComment || !commentText.trim()}
+                  style={{ backgroundColor: themeColor }}
+                  className="cursor-pointer rounded-xl h-10 px-3.5 text-white font-bold text-xs gap-1.5 shrink-0 hover:opacity-90 active:scale-95"
+                >
+                  <Send size={13} /> Send
                 </Button>
               </div>
             </div>

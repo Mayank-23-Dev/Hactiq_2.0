@@ -201,7 +201,7 @@ export default function LandingPage() {
         
         {/* Floating feedback node */}
         {feedbackMsg && (
-          <div className="fixed bottom-6 right-6 z-50 p-4 bg-neutral-100 dark:bg-neutral-900 border border-black/10 dark:border-white/10 rounded-xl shadow-2xl flex items-center gap-3 animate-bounce">
+          <div className="fixed bottom-6 right-6 z-50 p-4 bg-neutral-100 dark:bg-neutral-900 border border-black/10 dark:border-white/10 rounded-xl shadow-2xl flex items-center gap-3 animate-in fade-in slide-in-from-bottom-2 duration-200">
             <Terminal className="w-4 h-4 text-black dark:text-white" />
             <span className="text-xs font-mono text-neutral-700 dark:text-neutral-300">{feedbackMsg}</span>
           </div>

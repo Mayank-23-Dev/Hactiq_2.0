@@ -6,7 +6,8 @@ import {
   PlusCircle, Wand, Activity, Zap, Trash2, Edit2, 
   CheckCircle, Circle, StickyNote, ArrowRight,
   Bot, Mic, MicOff, AlertTriangle, Sparkles, Repeat,
-  ArrowLeft, CheckSquare, Square, X, Calendar as CalendarIcon
+  ArrowLeft, CheckSquare, Square, X, Calendar as CalendarIcon, Clock,
+  Sliders, Gauge, Minus, Plus
 } from "lucide-react";
 import { toast } from "sonner";
 import { format, subDays } from "date-fns";
@@ -17,13 +18,14 @@ import {
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Slider } from "@/components/ui/slider";
 import { EditGoalDialog } from "./EditGoalDialog";
 
 import { PriorityBadge } from "./Shared";
 
 export function GoalTracker() {
   const { 
-    goals, addGoal, toggleGoal, deleteGoal, updateGoal,
+    goals, addGoal, toggleGoal, deleteGoal, updateGoal, updateGoalProgress,
     dailyMetadata, setDayMetadata, templates, addTemplate,
     groqApiKey, aiFeaturesConfig, customConfig
   } = useApp();
@@ -244,6 +246,14 @@ export function GoalTracker() {
     const t = templates.find(x => x.id === selectedTemplateId);
     if (!t || !t.items) return;
 
+    if (t.dueDate) {
+      const isExpired = new Date(`${t.dueDate}T23:59:59`).getTime() < Date.now();
+      if (isExpired) {
+        toast.error(`Template "${t.name}" expired on ${t.dueDate} and cannot be added.`);
+        return;
+      }
+    }
+
     const itemsToAdd = t.items.filter(item => checkedPickerItems[item.id] !== false);
     if (itemsToAdd.length === 0) {
       toast.error("No goals selected to add");
@@ -255,11 +265,16 @@ export function GoalTracker() {
       addGoal({
         title: item.title,
         category: item.category,
-        priority: item.priority,
+        priority: item.priority as Priority,
         notes: item.notes,
         completed: false,
         date: todayStr,
-        status: "todo"
+        status: "todo",
+        startValue: item.startValue,
+        targetValue: item.targetValue,
+        currentValue: item.startValue ?? 0,
+        unit: item.unit,
+        precision: item.precision
       });
     });
 
@@ -520,39 +535,117 @@ export function GoalTracker() {
                     No goals set for today yet. Start by adding one!
                   </div>
                 ) : (
-                  todaysGoals.map(goal => (
-                    <div 
-                      key={goal.id} 
-                      className="group flex items-center justify-between p-4 rounded-xl border border-border hover:border-primary/30 hover:bg-accent/50 transition duration-200 gap-4 min-w-0"
-                    >
-                      <div className="flex items-center gap-4 min-w-0 flex-1">
-                        <button onClick={() => handleToggleGoal(goal)} className="text-primary hover:scale-110 transition shrink-0">
-                          {goal.completed ? <CheckCircle size={24} /> : <Circle size={24} />}
-                        </button>
-                        <div className="min-w-0 flex-1">
-                          <h3 className={`font-semibold truncate ${goal.completed ? "line-through opacity-50" : ""}`} title={goal.title}>{goal.title}</h3>
-                          <div className="flex items-center gap-2 mt-1 flex-wrap">
-                            <PriorityBadge priorityId={goal.priority} customConfig={customConfig} />
-                            <span className="text-xs text-muted-foreground font-medium">{goal.category}</span>
-                            {goal.streakId && (
-                              <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-accent text-muted-foreground font-bold uppercase tracking-wider flex items-center gap-1" title="Part of a streak">
-                                <Repeat size={10} /> Streak
-                              </span>
-                            )}
-                            {goal.notes && <StickyNote size={12} className="text-muted-foreground" title={goal.notes} />}
+                  todaysGoals.map(goal => {
+                    const hasMetric = goal.targetValue !== undefined && goal.targetValue > (goal.startValue ?? 0);
+                    const start = goal.startValue ?? 0;
+                    const target = goal.targetValue ?? 10;
+                    const current = goal.currentValue ?? start;
+                    const step = goal.precision ?? 1;
+                    const unit = goal.unit || "";
+                    const percentage = Math.min(100, Math.max(0, Math.round(((current - start) / (target - start)) * 100)));
+
+                    return (
+                      <div 
+                        key={goal.id} 
+                        className="group flex flex-col p-4 rounded-xl border border-border hover:border-primary/30 hover:bg-accent/50 transition duration-200 gap-3 min-w-0"
+                      >
+                        <div className="flex items-center justify-between gap-4 min-w-0">
+                          <div className="flex items-center gap-4 min-w-0 flex-1">
+                            <button onClick={() => handleToggleGoal(goal)} className="text-primary hover:scale-110 transition shrink-0 cursor-pointer">
+                              {goal.completed ? <CheckCircle size={24} /> : <Circle size={24} />}
+                            </button>
+                            <div className="min-w-0 flex-1">
+                              <h3 className={`font-semibold truncate ${goal.completed ? "line-through opacity-50" : ""}`} title={goal.title}>{goal.title}</h3>
+                              <div className="flex items-center gap-2 mt-1 flex-wrap">
+                                <PriorityBadge priorityId={goal.priority} customConfig={customConfig} />
+                                <span className="text-xs text-muted-foreground font-medium">{goal.category}</span>
+                                {goal.streakId && (
+                                  <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-accent text-muted-foreground font-bold uppercase tracking-wider flex items-center gap-1" title="Part of a streak">
+                                    <Repeat size={10} /> Streak
+                                  </span>
+                                )}
+                                {goal.notes && <StickyNote size={12} className="text-muted-foreground" title={goal.notes} />}
+                              </div>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2 md:opacity-0 md:group-hover:opacity-100 transition shrink-0">
+                            <button onClick={() => setEditingGoal(goal)} className="w-10 h-10 md:w-8 md:h-8 flex items-center justify-center text-muted-foreground hover:bg-accent rounded-lg cursor-pointer" title="Edit Goal">
+                              <Edit2 size={16} />
+                            </button>
+                            <button onClick={() => deleteGoal(goal.id)} className="w-10 h-10 md:w-8 md:h-8 flex items-center justify-center text-destructive hover:bg-destructive/10 rounded-lg cursor-pointer" title="Delete Goal">
+                              <Trash2 size={16} />
+                            </button>
                           </div>
                         </div>
+
+                        {/* Interactive Quantitative Metric Slider */}
+                        {hasMetric && (
+                          <div className="pt-2 border-t border-border/40 space-y-2">
+                            <div className="flex items-center justify-between text-xs">
+                              <div className="flex items-center gap-1.5">
+                                <Gauge size={13} className="text-primary" />
+                                <span className="font-extrabold text-foreground">
+                                  {current}
+                                </span>
+                                <span className="text-muted-foreground font-medium">
+                                  / {target} {unit}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <span className="text-[10px] font-bold text-primary">
+                                  {percentage}%
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const next = Math.max(start, Math.round((current - step) * 1000) / 1000);
+                                  updateGoalProgress(goal.id, next);
+                                }}
+                                disabled={goal.completed || current <= start}
+                                className="p-1 rounded-lg bg-muted hover:bg-muted/80 text-muted-foreground disabled:opacity-30 cursor-pointer transition shrink-0"
+                                title={`Decrease by ${step} ${unit}`}
+                              >
+                                <Minus size={12} />
+                              </button>
+
+                              <Slider
+                                value={[current]}
+                                min={start}
+                                max={target}
+                                step={step}
+                                onValueChange={(vals) => updateGoalProgress(goal.id, vals[0])}
+                                disabled={goal.completed}
+                                className="flex-1 py-1"
+                              />
+
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const next = Math.min(target, Math.round((current + step) * 1000) / 1000);
+                                  updateGoalProgress(goal.id, next);
+                                }}
+                                disabled={goal.completed || current >= target}
+                                className="p-1 rounded-lg bg-muted hover:bg-muted/80 text-muted-foreground disabled:opacity-30 cursor-pointer transition shrink-0"
+                                title={`Increase by ${step} ${unit}`}
+                              >
+                                <Plus size={12} />
+                              </button>
+                            </div>
+
+                            <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+                              <span>Min: {start} {unit}</span>
+                              <span className="font-semibold text-primary/80">Step: ±{step} {unit}</span>
+                              <span>Max: {target} {unit}</span>
+                            </div>
+                          </div>
+                        )}
                       </div>
-                      <div className="flex items-center gap-2 md:opacity-0 md:group-hover:opacity-100 transition shrink-0">
-                        <button onClick={() => setEditingGoal(goal)} className="w-10 h-10 md:w-8 md:h-8 flex items-center justify-center text-muted-foreground hover:bg-accent rounded-lg" title="Edit Goal">
-                          <Edit2 size={16} />
-                        </button>
-                        <button onClick={() => deleteGoal(goal.id)} className="w-10 h-10 md:w-8 md:h-8 flex items-center justify-center text-destructive hover:bg-destructive/10 rounded-lg" title="Delete Goal">
-                          <Trash2 size={16} />
-                        </button>
-                      </div>
-                    </div>
-                  ))
+                    );
+                  })
                 )}
               </div>
             </div>
@@ -589,13 +682,16 @@ export function GoalTracker() {
       {showTemplatePicker && (() => {
         if (!selectedTemplateId) {
           return createPortal(
-            <div className="fixed inset-0 bg-black/50 z-[100] flex items-center justify-center p-4">
-              <div className="bg-card rounded-xl shadow-2xl max-w-lg w-full p-6 border border-border flex flex-col max-h-[85vh]">
+            <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
+              <div className="bg-card rounded-2xl shadow-2xl max-w-2xl lg:max-w-3xl w-full p-6 sm:p-7 border border-border flex flex-col max-h-[85vh]">
                 <div className="flex justify-between items-center mb-4 shrink-0">
-                  <h2 className="text-xl font-bold text-foreground">Select Template</h2>
+                  <div>
+                    <h2 className="text-xl font-bold text-foreground">Select Template</h2>
+                    <p className="text-xs text-muted-foreground mt-0.5">Choose a routine template to preview and add goals to today</p>
+                  </div>
                   <button 
                     onClick={() => setShowTemplatePicker(false)}
-                    className="cursor-pointer hover:opacity-75"
+                    className="p-1.5 rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground cursor-pointer transition"
                   >
                     <X size={20} />
                   </button>
@@ -607,28 +703,43 @@ export function GoalTracker() {
                       No templates available. Create one in Templates view.
                     </p>
                   ) : (
-                    templates.map(t => (
-                      <button 
-                        key={t.id} 
-                        onClick={() => {
-                          setSelectedTemplateId(t.id);
-                          const initialChecks: Record<string, boolean> = {};
-                          (t.items || []).forEach(item => {
-                            initialChecks[item.id] = true;
-                          });
-                          setCheckedPickerItems(initialChecks);
-                        }}
-                        className="w-full text-left p-4 hover:bg-accent border border-border rounded-xl transition flex flex-col gap-1 cursor-pointer"
-                      >
-                        <div className="font-extrabold text-foreground">{t.name}</div>
-                        {t.description && (
-                          <div className="text-xs text-muted-foreground line-clamp-1">{t.description}</div>
-                        )}
-                        <div className="text-[10px] text-primary/80 font-bold bg-primary/5 border border-primary/10 rounded px-1.5 py-0.5 mt-2 self-start uppercase tracking-wider">
-                          {(t.items || []).length} {(t.items || []).length === 1 ? "goal" : "goals"}
-                        </div>
-                      </button>
-                    ))
+                    templates.map(t => {
+                      const isExpired = t.dueDate ? new Date(`${t.dueDate}T23:59:59`).getTime() < Date.now() : false;
+                      return (
+                        <button 
+                          key={t.id} 
+                          onClick={() => {
+                            setSelectedTemplateId(t.id);
+                            const initialChecks: Record<string, boolean> = {};
+                            (t.items || []).forEach(item => {
+                              initialChecks[item.id] = true;
+                            });
+                            setCheckedPickerItems(initialChecks);
+                          }}
+                          className={`w-full text-left p-4 hover:bg-accent border rounded-xl transition flex flex-col gap-1 cursor-pointer ${
+                            isExpired ? "border-red-500/20 bg-red-500/[0.02]" : "border-border"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-extrabold text-foreground">{t.name}</span>
+                            {t.dueDate && (
+                              <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-md flex items-center gap-1 ${
+                                isExpired ? "bg-red-500/15 text-red-600 dark:text-red-400 border border-red-500/30" : "bg-primary/10 text-primary border border-primary/20"
+                              }`}>
+                                <Clock size={11} />
+                                {isExpired ? `Expired (${t.dueDate})` : `Due ${t.dueDate}`}
+                              </span>
+                            )}
+                          </div>
+                          {t.description && (
+                            <div className="text-xs text-muted-foreground line-clamp-1">{t.description}</div>
+                          )}
+                          <div className="text-[10px] text-primary/80 font-bold bg-primary/5 border border-primary/10 rounded px-1.5 py-0.5 mt-2 self-start uppercase tracking-wider">
+                            {(t.items || []).length} {(t.items || []).length === 1 ? "goal" : "goals"}
+                          </div>
+                        </button>
+                      );
+                    })
                   )}
                 </div>
                 <button 
@@ -647,32 +758,51 @@ export function GoalTracker() {
             setSelectedTemplateId(null);
             return null;
           }
+          const isExpired = t.dueDate ? new Date(`${t.dueDate}T23:59:59`).getTime() < Date.now() : false;
 
           return createPortal(
-            <div className="fixed inset-0 bg-black/50 z-[100] flex items-center justify-center p-4">
-              <div className="bg-card rounded-xl shadow-2xl max-w-lg w-full p-6 border border-border flex flex-col max-h-[85vh]">
-                <div className="flex items-center gap-3 mb-2 shrink-0">
+            <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
+              <div className="bg-card rounded-2xl shadow-2xl max-w-3xl lg:max-w-4xl w-full p-6 sm:p-8 border border-border flex flex-col max-h-[88vh]">
+                <div className="flex items-center gap-3 mb-3 shrink-0">
                   <button 
                     onClick={() => setSelectedTemplateId(null)}
-                    className="p-1 text-muted-foreground hover:text-foreground hover:bg-accent rounded-lg transition cursor-pointer"
+                    className="p-2 text-muted-foreground hover:text-foreground hover:bg-accent rounded-xl transition cursor-pointer"
+                    title="Back to templates list"
                   >
                     <ArrowLeft size={18} />
                   </button>
-                  <div>
-                    <h2 className="text-xl font-bold text-foreground">{t.name}</h2>
-                    <p className="text-xs text-muted-foreground">Select the goals you want to import</p>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center justify-between gap-3 flex-wrap">
+                      <h2 className="text-xl sm:text-2xl font-black text-foreground truncate">{t.name}</h2>
+                      {t.dueDate && (
+                        <span className={`text-[11px] font-bold px-2.5 py-1 rounded-lg flex items-center gap-1.5 shrink-0 ${
+                          isExpired ? "bg-red-500/15 text-red-600 dark:text-red-400 border border-red-500/30" : "bg-primary/10 text-primary border border-primary/20"
+                        }`}>
+                          <Clock size={12} />
+                          {isExpired ? `Expired: ${t.dueDate}` : `Due: ${t.dueDate}`}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-muted-foreground mt-0.5">Preview and select the quantitative goals you want to add to today's schedule</p>
                   </div>
                 </div>
 
+                {isExpired && (
+                  <div className="text-xs font-semibold text-red-600 dark:text-red-400 bg-red-500/10 border border-red-500/20 p-3 rounded-xl mb-3 shrink-0">
+                    This template expired on {t.dueDate} and can no longer be added to your daily goals.
+                  </div>
+                )}
+
                 {t.description && (
-                  <p className="text-xs text-muted-foreground mb-4 bg-muted/40 p-2.5 rounded-lg border border-border/40 shrink-0">
+                  <p className="text-xs text-muted-foreground mb-4 bg-muted/40 p-3 rounded-xl border border-border/40 shrink-0">
                     {t.description}
                   </p>
                 )}
                 
-                <div className="space-y-2 overflow-y-auto pr-1 flex-1">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 overflow-y-auto pr-1 flex-1 [scrollbar-width:thin]">
                   {(t.items || []).map(item => {
                     const isChecked = checkedPickerItems[item.id] !== false;
+                    const hasMetric = item.targetValue !== undefined && item.targetValue > (item.startValue ?? 0);
                     return (
                       <div 
                         key={item.id} 
@@ -682,27 +812,37 @@ export function GoalTracker() {
                             [item.id]: !isChecked
                           }));
                         }}
-                        className="flex items-start gap-3 p-3 bg-muted/20 hover:bg-muted/40 rounded-xl border border-border/40 transition cursor-pointer"
+                        className={`flex items-start gap-3 p-4 rounded-xl border transition cursor-pointer select-none ${
+                          isChecked 
+                            ? "bg-muted/30 border-primary/30 shadow-xs" 
+                            : "bg-muted/10 border-border/40 opacity-60"
+                        }`}
                       >
-                        <div className="mt-0.5 text-muted-foreground hover:text-foreground">
+                        <div className="mt-0.5 text-muted-foreground hover:text-foreground shrink-0">
                           {isChecked ? (
-                            <CheckSquare size={16} className="text-primary fill-primary/10" />
+                            <CheckSquare size={18} className="text-primary fill-primary/10" />
                           ) : (
-                            <Square size={16} />
+                            <Square size={18} />
                           )}
                         </div>
                         <div className="flex-1 min-w-0">
-                          <p className={`text-xs font-semibold text-foreground ${!isChecked ? "line-through opacity-50" : ""}`}>
+                          <p className={`text-xs font-bold text-foreground truncate ${!isChecked ? "line-through opacity-50" : ""}`}>
                             {item.title}
                           </p>
-                          <div className="flex gap-2 items-center mt-1 flex-wrap">
+                          <div className="flex gap-1.5 items-center mt-1.5 flex-wrap">
                             <PriorityBadge priorityId={item.priority as any} customConfig={customConfig} />
-                            <span className="text-[9px] px-1 bg-background text-muted-foreground rounded uppercase font-semibold border border-border/80">
+                            <span className="text-[10px] px-1.5 py-0.5 bg-background text-muted-foreground rounded-md uppercase font-bold border border-border/80">
                               {item.category}
                             </span>
+                            {hasMetric && (
+                              <span className="text-[10px] px-2 py-0.5 rounded-md bg-primary/10 text-primary font-bold flex items-center gap-1 border border-primary/20">
+                                <Gauge size={10} />
+                                {item.startValue ?? 0} → {item.targetValue} {item.unit || ""} (±{item.precision ?? 1})
+                              </span>
+                            )}
                           </div>
                           {item.notes && (
-                            <p className="text-[10px] text-muted-foreground italic mt-0.5 line-clamp-1">{item.notes}</p>
+                            <p className="text-[11px] text-muted-foreground italic mt-1.5 line-clamp-2">{item.notes}</p>
                           )}
                         </div>
                       </div>
@@ -710,18 +850,23 @@ export function GoalTracker() {
                   })}
                 </div>
 
-                <div className="flex gap-3 mt-4 shrink-0">
+                <div className="flex gap-3 mt-5 pt-3 border-t border-border/40 shrink-0">
                   <button 
                     onClick={() => setSelectedTemplateId(null)}
-                    className="flex-1 py-2.5 bg-secondary text-secondary-foreground hover:bg-secondary/80 rounded-lg transition cursor-pointer font-semibold text-xs"
+                    className="py-2.5 px-5 bg-secondary text-secondary-foreground hover:bg-secondary/80 rounded-xl transition cursor-pointer font-bold text-xs"
                   >
                     Back
                   </button>
                   <button 
                     onClick={handleImportSelectedGoals}
-                    className="flex-grow-[2] py-2.5 bg-primary text-primary-foreground hover:bg-primary/95 rounded-lg transition cursor-pointer font-bold text-xs"
+                    disabled={isExpired}
+                    className={`flex-1 py-2.5 px-6 rounded-xl transition cursor-pointer font-extrabold text-xs shadow-sm ${
+                      isExpired
+                        ? "bg-muted text-muted-foreground cursor-not-allowed opacity-60"
+                        : "bg-primary text-primary-foreground hover:bg-primary/95 shadow-primary/20"
+                    }`}
                   >
-                    Add Selected Goals
+                    {isExpired ? `Expired (${t.dueDate}) - Cannot Add` : `Add Selected Goals (${(t.items || []).filter(item => checkedPickerItems[item.id] !== false).length})`}
                   </button>
                 </div>
               </div>

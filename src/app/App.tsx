@@ -11,7 +11,6 @@ import { TemplatesView } from "./components/goals/TemplatesView";
 import { StreakGoals } from "./components/goals/StreakGoals";
 import { GoalBoard } from "./components/goals/GoalBoard";
 import { BackgroundParticles } from "../components/layout/BackgroundParticles";
-import ActivitiesPage from "../pages/ActivitiesPage";
 import WorkspacesPage from "../pages/WorkspacesPage";
 import StatsView from "../pages/StatsView";
 import ArchivePage from "../pages/ArchivePage";
@@ -20,8 +19,12 @@ import LoginPage from "../pages/LoginPage";
 import SignupPage from "../pages/SignupPage";
 import AuthActionPage from "../pages/AuthActionPage";
 import { ChecklistsPage } from "../pages/ChecklistsPage";
+import JoinBoardPage from "../pages/JoinBoardPage";
+import SharedTemplatePage from "../pages/SharedTemplatePage";
+import PublicBoardViewPage from "../pages/PublicBoardViewPage";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 import { HomeRoute } from "./components/HomeRoute";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 
 function AppBackground() {
   const location = useLocation();
@@ -45,20 +48,23 @@ export default function App() {
           <AppBackground />
           <Routes>
             {/* Public/Home Routes */}
-            <Route path="/" element={<HomeRoute />} />
+            <Route path="/" element={<ErrorBoundary><HomeRoute /></ErrorBoundary>} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<SignupPage />} />
             <Route path="/auth/action" element={<AuthActionPage />} />
+            <Route path="/join/:inviteCode" element={<JoinBoardPage />} />
+            <Route path="/template/share/:shareCode" element={<SharedTemplatePage />} />
+            <Route path="/board/view/:shareCode" element={<PublicBoardViewPage />} />
 
             {/* Protected Routes */}
             <Route element={<ProtectedRoute />}>
               <Route path="/board/:id" element={<BoardPage />} />
               <Route path="/settings" element={<Settings />} />
-              <Route path="/activities" element={<ActivitiesPage />} />
               <Route path="/boards" element={<WorkspacesPage />} />
               
               {/* Flat navigation routes */}
               <Route path="/today" element={<GoalTracker />} />
+              <Route path="/goals" element={<TemplatesView />} />
               <Route path="/goal-board" element={<GoalBoard />} />
               <Route path="/streak-goals" element={<StreakGoals />} />
               <Route path="/checklists" element={<ChecklistsPage />} />
@@ -69,7 +75,6 @@ export default function App() {
               <Route path="/templates" element={<TemplatesView />} />
               
               {/* Fallback routes for legacy paths */}
-              <Route path="/goals" element={<GoalTracker />} />
               <Route path="/goals/streaks" element={<StreakGoals />} />
               <Route path="/goals/yesterday" element={<YesterdayView />} />
               <Route path="/goals/calendar" element={<CalendarView />} />

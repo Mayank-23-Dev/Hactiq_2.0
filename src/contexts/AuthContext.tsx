@@ -6,8 +6,7 @@ import {
   signOut, 
   onAuthStateChanged, 
   updateProfile,
-  sendEmailVerification,
-  deleteUser
+  sendEmailVerification
 } from "firebase/auth";
 import { auth, googleProvider } from "../lib/firebase";
 import { supabase, setSupabaseUserHeader } from "../lib/supabase";
@@ -60,48 +59,33 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const [loading, setLoading] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
-  const [uid, setUid] = useState<string | null>(null);
+  const [uid, setUid] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem("hactiq_auth_uid") || null;
+    } catch {
+      return null;
+    }
+  });
   const [emailVerified, setEmailVerified] = useState(false);
   const [creationTime, setCreationTime] = useState<string | null>(null);
 
-  // Periodic check for email verification / expiry
+  // Periodic check for email verification status
   useEffect(() => {
     const currentUser = auth.currentUser;
     if (!currentUser || currentUser.emailVerified) return;
 
-    const checkExpiry = async () => {
+    const checkVerificationStatus = async () => {
       try {
         await currentUser.reload();
+        if (currentUser.emailVerified) {
+          setEmailVerified(true);
+        }
       } catch (err) {
         console.error("Failed to reload user metadata:", err);
       }
-
-      if (currentUser.emailVerified) {
-        setEmailVerified(true);
-        return;
-      }
-
-      const creationTimeStr = currentUser.metadata.creationTime;
-      const createdAt = creationTimeStr ? new Date(creationTimeStr).getTime() : Date.now();
-      const now = Date.now();
-      const ONE_HOUR = 60 * 60 * 1000;
-
-      if (now - createdAt > ONE_HOUR) {
-        console.log("Unverified account expired (periodic check), deleting user:", currentUser.uid);
-        try {
-          await deleteUser(currentUser);
-        } catch (err) {
-          await signOut(auth);
-        }
-        await supabase.from("profiles").delete().eq("id", currentUser.uid);
-        setUser(null);
-        setEmailVerified(false);
-        setCreationTime(null);
-        toast.error("Your account was not verified in time and has been removed. Please sign up again.");
-      }
     };
 
-    const interval = setInterval(checkExpiry, 60000); // Check every 60 seconds
+    const interval = setInterval(checkVerificationStatus, 60000); // Check every 60 seconds
     return () => clearInterval(interval);
   }, [user, emailVerified]);
 
@@ -116,12 +100,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, [loading]);
 
+  const getGooglePhotoURL = (firebaseUser: any): string | null => {
+    if (firebaseUser.photoURL) return firebaseUser.photoURL;
+    if (Array.isArray(firebaseUser.providerData)) {
+      for (const provider of firebaseUser.providerData) {
+        if (provider?.photoURL) return provider.photoURL;
+      }
+    }
+    return null;
+  };
+
   // Helper function to upsert profile info securely in Supabase public.profiles
   const syncUserProfile = async (firebaseUser: any) => {
     try {
       const name = firebaseUser.displayName ?? "User";
       const email = firebaseUser.email ?? "";
-      const avatarUrl = firebaseUser.photoURL ?? null;
+      const avatarUrl = getGooglePhotoURL(firebaseUser);
       const fallbackAvatar = firebaseUser.displayName?.charAt(0).toUpperCase() || "U";
 
       const profilePayload = {
@@ -133,16 +127,80 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         bio: "Product Designer & Developer"
       };
 
-      // Check if the profile exists
+      // Check if the profile exists by UID
       const { data: existingProfile } = await supabase
         .from("profiles")
         .select("*")
         .eq("id", firebaseUser.uid)
-        .single();
+        .maybeSingle();
 
       if (existingProfile) {
         console.log("Profile loaded successfully for ID:", firebaseUser.uid);
-        return existingProfile;
+        // If Google/provider photo is available, update existing profile if it lacks avatar_url
+        // or if it was using a non-custom (e.g. Google) avatar that needs updating.
+        const isCustomUploaded = existingProfile.avatar_url && existingProfile.avatar_url.startsWith("data:image");
+        const needsAvatarUpdate = avatarUrl && (!existingProfile.avatar_url || (!isCustomUploaded && existingProfile.avatar_url !== avatarUrl));
+        const needsNameUpdate = name && name !== "User" && (!existingProfile.name || existingProfile.name === "User");
+
+        if (needsAvatarUpdate || needsNameUpdate) {
+          const updates: any = {
+            updated_at: new Date().toISOString()
+          };
+          if (needsAvatarUpdate) updates.avatar_url = avatarUrl;
+          if (needsNameUpdate) updates.name = name;
+
+          const { data: updatedProfile, error: updateErr } = await supabase
+            .from("profiles")
+            .update(updates)
+            .eq("id", firebaseUser.uid)
+            .select()
+            .maybeSingle();
+
+          if (!updateErr && updatedProfile) {
+            return updatedProfile;
+          }
+        }
+        return {
+          ...existingProfile,
+          avatar_url: existingProfile.avatar_url || avatarUrl
+        };
+      }
+
+      // Check if a profile already exists for this email under another UID
+      if (email) {
+        const { data: existingByEmail } = await supabase
+          .from("profiles")
+          .select("*")
+          .eq("email", email)
+          .maybeSingle();
+
+        if (existingByEmail) {
+          console.log("Existing profile found by email:", email, "Re-linking profile...");
+          const isCustomUploaded = existingByEmail.avatar_url && existingByEmail.avatar_url.startsWith("data:image");
+          const targetAvatarUrl = isCustomUploaded ? existingByEmail.avatar_url : (avatarUrl || existingByEmail.avatar_url);
+          const { data: updatedProfile, error: updateErr } = await supabase
+            .from("profiles")
+            .update({
+              id: firebaseUser.uid,
+              name: (name !== "User" ? name : "") || existingByEmail.name || name,
+              avatar_url: targetAvatarUrl,
+              avatar: fallbackAvatar || existingByEmail.avatar,
+              updated_at: new Date().toISOString()
+            })
+            .eq("email", email)
+            .select()
+            .maybeSingle();
+
+          if (!updateErr && updatedProfile) {
+            return updatedProfile;
+          }
+          if (existingByEmail) {
+            return {
+              ...existingByEmail,
+              avatar_url: targetAvatarUrl
+            };
+          }
+        }
       }
 
       // Upsert profile data
@@ -259,63 +317,63 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
       try {
         if (firebaseUser) {
-          setSupabaseUserHeader(firebaseUser.uid);
+          setSupabaseUserHeader(firebaseUser.uid, firebaseUser.email);
           setUid(firebaseUser.uid);
-          // Check if unverified and expired
-          if (!firebaseUser.emailVerified) {
-            const creationTimeStr = firebaseUser.metadata.creationTime;
-            const createdAt = creationTimeStr ? new Date(creationTimeStr).getTime() : Date.now();
-            const now = Date.now();
-            const ONE_HOUR = 60 * 60 * 1000;
-
-            if (now - createdAt > ONE_HOUR) {
-              console.log("Unverified account expired, deleting user:", firebaseUser.uid);
-              try {
-                await deleteUser(firebaseUser);
-              } catch (err) {
-                await signOut(auth);
-              }
-              await supabase.from("profiles").delete().eq("id", firebaseUser.uid);
-              setUser(null);
-              setEmailVerified(false);
-              setCreationTime(null);
-              setIsLoading(false);
-              setLoading(false);
-              toast.error("Your account was not verified in time and has been removed. Please sign up again.");
-              return;
-            }
-          }
-
           setEmailVerified(firebaseUser.emailVerified);
           setCreationTime(firebaseUser.metadata.creationTime || null);
 
           try {
             // Sync profile to database and read updated row values
             const profile = await syncUserProfile(firebaseUser);
+            const googlePhoto = getGooglePhotoURL(firebaseUser);
 
             if (profile) {
+              const effectiveAvatarUrl = profile.avatar_url || googlePhoto || "";
               const userProfileData: UserProfile = {
-                name: profile.name,
-                email: profile.email,
-                avatar: profile.avatar || "U",
-                bio: profile.bio || "",
-                avatarUrl: profile.avatar_url || ""
+                name: profile.name || firebaseUser.displayName || "User",
+                email: profile.email || firebaseUser.email || "",
+                avatar: profile.avatar || firebaseUser.displayName?.charAt(0).toUpperCase() || "U",
+                bio: profile.bio || "Product Designer & Developer",
+                avatarUrl: effectiveAvatarUrl
               };
 
               // Save in localStorage for legacy code compatibility
               localStorage.setItem("hactiq_current_user", JSON.stringify(userProfileData));
               localStorage.setItem("gt_user_profile", JSON.stringify(userProfileData));
+              localStorage.setItem("hactiq_auth_uid", firebaseUser.uid);
+              if (firebaseUser.email) {
+                localStorage.setItem("hactiq_auth_email", firebaseUser.email);
+              }
 
               setUser(userProfileData);
             }
           } catch (err) {
             console.error("Failed to load or initialize user profile:", err);
+            const googlePhoto = getGooglePhotoURL(firebaseUser) || "";
+            // Fallback so user is not blocked from dashboard if profile sync experiences issues
+            const fallbackProfile: UserProfile = {
+              name: firebaseUser.displayName || "User",
+              email: firebaseUser.email || "",
+              avatar: firebaseUser.displayName?.charAt(0).toUpperCase() || "U",
+              bio: "Product Designer & Developer",
+              avatarUrl: googlePhoto || ""
+            };
+            localStorage.setItem("hactiq_current_user", JSON.stringify(fallbackProfile));
+            localStorage.setItem("gt_user_profile", JSON.stringify(fallbackProfile));
+            localStorage.setItem("hactiq_auth_uid", firebaseUser.uid);
+            if (firebaseUser.email) {
+              localStorage.setItem("hactiq_auth_email", firebaseUser.email);
+            }
+            setUser(fallbackProfile);
           }
         } else {
           setSupabaseUserHeader(null);
           setUid(null);
           localStorage.removeItem("hactiq_current_user");
           localStorage.removeItem("gt_user_profile");
+          localStorage.removeItem("hactiq_auth_uid");
+          localStorage.removeItem("hactiq_auth_email");
+          localStorage.removeItem("gt_viewing_friend_dashboard");
           setUser(null);
           setEmailVerified(false);
           setCreationTime(null);
@@ -371,7 +429,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const loginWithGoogle = async () => {
     setIsLoading(true);
     try {
-      await signInWithPopup(auth, googleProvider);
+      const result = await signInWithPopup(auth, googleProvider);
+      if (result?.user) {
+        const googlePhoto = getGooglePhotoURL(result.user);
+        const profile = await syncUserProfile(result.user);
+        const effectiveAvatarUrl = profile?.avatar_url || googlePhoto || "";
+        const userProfileData: UserProfile = {
+          name: profile?.name || result.user.displayName || "User",
+          email: profile?.email || result.user.email || "",
+          avatar: profile?.avatar || result.user.displayName?.charAt(0).toUpperCase() || "U",
+          bio: profile?.bio || "Product Designer & Developer",
+          avatarUrl: effectiveAvatarUrl
+        };
+        localStorage.setItem("hactiq_current_user", JSON.stringify(userProfileData));
+        localStorage.setItem("gt_user_profile", JSON.stringify(userProfileData));
+        localStorage.setItem("hactiq_auth_uid", result.user.uid);
+        if (result.user.email) {
+          localStorage.setItem("hactiq_auth_email", result.user.email);
+        }
+        setUser(userProfileData);
+      }
     } catch (err: any) {
       setIsLoading(false);
       throw err;
@@ -381,6 +458,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const logout = async () => {
     setIsLoading(true);
     try {
+      setSupabaseUserHeader(null);
+      setUid(null);
+      localStorage.removeItem("hactiq_current_user");
+      localStorage.removeItem("gt_user_profile");
+      localStorage.removeItem("hactiq_auth_uid");
+      localStorage.removeItem("hactiq_auth_email");
+      localStorage.removeItem("gt_viewing_friend_dashboard");
+      setUser(null);
       // Clear Firebase session
       await signOut(auth);
     } catch (err: any) {
@@ -418,11 +503,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       if (error) throw error;
 
-      setUser(prev => prev ? {
-        ...prev,
-        ...updates,
-        avatar: avatar || prev.avatar
-      } : null);
+      setUser(prev => {
+        const updated = prev ? {
+          ...prev,
+          ...updates,
+          avatar: avatar || prev.avatar
+        } : null;
+        if (updated) {
+          localStorage.setItem("hactiq_current_user", JSON.stringify(updated));
+          localStorage.setItem("gt_user_profile", JSON.stringify(updated));
+        }
+        return updated;
+      });
       
     } catch (err) {
       console.error("Failed to update user profile:", err);

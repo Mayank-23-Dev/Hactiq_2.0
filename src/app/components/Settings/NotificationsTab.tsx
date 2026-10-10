@@ -54,10 +54,10 @@ export function NotificationsTab() {
 
   const sendTestNotif = () => {
     const messages = [
-      "Time check! Keep pushing towards your goals 🚀",
-      "Did you check in on your habits today? Keep tracking! 💧",
+      "Time check! Keep pushing towards your goals.",
+      "Did you check in on your habits today? Keep tracking!",
       "You're doing great! Check your Kanban Board to see what's next.",
-      "Consistency is key! Log your completed goals to keep your streak alive 🔥"
+      "Consistency is key! Log your completed goals to keep your streak alive."
     ];
     const randomMsg = messages[Math.floor(Math.random() * messages.length)];
     

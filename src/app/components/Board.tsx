@@ -2,7 +2,7 @@ import { useState, useRef, useEffect, useMemo } from "react";
 import { useParams, useNavigate } from "react-router";
 import {
   Plus, MoreHorizontal, Calendar, MessageSquare, Paperclip, ArrowLeft,
-  Filter, UserPlus, Pencil, Trash2, X, Check, LayoutGrid, AlertCircle, ChevronUp, ChevronDown, Shuffle
+  Filter, UserPlus, Pencil, Trash2, X, Check, LayoutGrid, AlertCircle, ChevronUp, ChevronDown, Shuffle, Eye, Users
 } from "lucide-react";
 import { toast } from "sonner";
 import { 
@@ -13,14 +13,19 @@ import {
   useSensor, 
   useSensors,
   TouchSensor,
-  closestCorners
+  closestCorners,
+  pointerWithin,
+  rectIntersection,
+  CollisionDetection
 } from "@dnd-kit/core";
 import { useSortable, SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { useApp, Task, Priority, getLocalDateString } from "../store";
+import { useAuth } from "../../contexts/AuthContext";
 import { auth } from "@/lib/firebase";
 import { TaskDetail } from "./TaskDetail";
 import { Layout } from "./Layout";
+import { ShareBoardDialog } from "./collab/ShareBoardDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -91,7 +96,12 @@ function TaskCard({
     isDragging
   } = useSortable({
     id: task.id,
-    disabled: isMobile
+    disabled: isMobile,
+    data: {
+      type: "task",
+      task,
+      columnId: task.columnId
+    }
   });
 
   const pc = PRIORITY_CONFIG[task.priority] || PRIORITY_CONFIG.medium;
@@ -284,6 +294,10 @@ function Column({
 
   const { setNodeRef, isOver } = useDroppable({
     id: columnId,
+    data: {
+      type: "column",
+      columnId
+    }
   });
 
   const taskIds = useMemo(() => tasks.map(t => t.id), [tasks]);
@@ -455,25 +469,101 @@ export function BoardPage() {
   const navigate = useNavigate();
   const { 
     boards, 
-    columns, 
-    tasks, 
-    createTask, 
-    moveTask,
-    addColumn,
+    columns: appColumns, 
+    tasks: appTasks, 
+    createTask,
+    moveTask, 
+    addColumn, 
     updateColumn, 
     deleteColumn,
     updateBoard,
     isAuthenticated,
-    isLoadingData 
+    isLoadingData,
+    boardMembers,
+    fetchBoardMembers,
+    getBoardRole,
+    userProfile,
+    friendDashboardData,
+    viewingFriendDashboard,
+    isFriendView,
+    isLoadingFriendDashboard,
+    fetchFriendBoardDetails
   } = useApp();
+  const { uid } = useAuth();
 
-  const board = boards.find(b => b.id === id);
+  const [directFriendBoard, setDirectFriendBoard] = useState<{ board: Board; columns: Column[]; tasks: Task[] } | null>(null);
+  const [isLoadingDirectBoard, setIsLoadingDirectBoard] = useState(false);
+
+  const board = boards.find(b => b.id === id) 
+    || friendDashboardData?.boards.find(b => b.id === id)
+    || directFriendBoard?.board;
+
+  const isFriendBoard = Boolean(
+    isFriendView || 
+    friendDashboardData?.boards.some(b => b.id === id) || 
+    (board && board.userId && board.userId !== uid)
+  );
+
+  const columns = useMemo(() => {
+    const raw = [
+      ...appColumns, 
+      ...(friendDashboardData?.columns || []), 
+      ...(directFriendBoard?.columns || [])
+    ].filter(Boolean);
+    return Array.from(new Map(raw.map(c => [c.id, c])).values());
+  }, [appColumns, friendDashboardData, directFriendBoard]);
+
+  const tasks = useMemo(() => {
+    const raw = [
+      ...appTasks, 
+      ...(friendDashboardData?.tasks || []), 
+      ...(directFriendBoard?.tasks || [])
+    ].filter(Boolean);
+    return Array.from(new Map(raw.map(t => [t.id, t])).values());
+  }, [appTasks, friendDashboardData, directFriendBoard]);
+
+  // Dynamically fetch board details, columns, and tasks if missing from memory
+  useEffect(() => {
+    if (!id) return;
+    const existingBoard = boards.find(b => b.id === id) || friendDashboardData?.boards.find(b => b.id === id);
+    const existingCols = columns.filter(c => c && (c.boardId === id || (c as any).board_id === id));
+    
+    if ((!existingBoard || existingCols.length === 0) && fetchFriendBoardDetails) {
+      setIsLoadingDirectBoard(true);
+      fetchFriendBoardDetails(id)
+        .then(res => {
+          if (res) {
+            setDirectFriendBoard(res);
+          }
+        })
+        .finally(() => {
+          setIsLoadingDirectBoard(false);
+        });
+    }
+  }, [id, fetchFriendBoardDetails]);
 
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
   const [addingInColumn, setAddingInColumn] = useState<string | null>(null);
   const [newTaskTitle, setNewTaskTitle] = useState("");
   const [showAddColumn, setShowAddColumn] = useState(false);
   const [newColumnTitle, setNewColumnTitle] = useState("");
+  const [showShareDialog, setShowShareDialog] = useState(false);
+
+  const boardRole = isFriendBoard ? "viewer" : (board ? getBoardRole(board.id) : "editor");
+  const isViewer = boardRole === "viewer" || isFriendBoard;
+  const members = board ? (boardMembers[board.id] || []) : [];
+
+  const isOwner = !board?.userId || board.userId === uid;
+  const ownerName = isOwner ? (userProfile?.name || "You") : (board?.ownerName || "Board Owner");
+  const ownerAvatar = isOwner 
+    ? (userProfile?.avatar || (userProfile?.name ? userProfile.name.slice(0, 2).toUpperCase() : "ME")) 
+    : (board?.ownerAvatar || (board?.ownerName ? board.ownerName.slice(0, 2).toUpperCase() : "OW"));
+
+  useEffect(() => {
+    if (board?.id) {
+      fetchBoardMembers(board.id);
+    }
+  }, [board?.id, fetchBoardMembers]);
 
   // Edit Board Dialog State
   const [showEditBoard, setShowEditBoard] = useState(false);
@@ -515,21 +605,37 @@ export function BoardPage() {
   const sensors = useSensors(
     useSensor(PointerSensor, {
       activationConstraint: {
-        distance: 8,
+        distance: 5,
       },
     })
   );
 
+  const collisionDetectionStrategy: CollisionDetection = (args) => {
+    const pointerCollisions = pointerWithin(args);
+    if (pointerCollisions.length > 0) {
+      return pointerCollisions;
+    }
+    const intersections = rectIntersection(args);
+    if (intersections.length > 0) {
+      return intersections;
+    }
+    return closestCorners(args);
+  };
+
   const handleDragEnd = (event: DragEndEvent) => {
+    if (isViewer) {
+      toast.info("Viewer mode: read-only access");
+      return;
+    }
     const { active, over } = event;
     if (!over) return;
 
     const taskId = active.id as string;
     const overId = over.id as string;
 
-    // Check if the overId corresponds to a column
-    let targetColumnId = overId;
-    const targetColumn = columns.find(c => c.id === overId);
+    // Check if over.data has columnId or overId is a column
+    let targetColumnId = (over.data?.current as any)?.columnId || overId;
+    const targetColumn = columns.find(c => c.id === targetColumnId);
 
     // If overId is a task, find its column
     const targetTask = tasks.find(t => t.id === overId);
@@ -567,7 +673,7 @@ export function BoardPage() {
   
   // Sort columns according to custom orders mapping
   const boardColumns = useMemo(() => {
-    const rawCols = columns.filter(c => c.boardId === id);
+    const rawCols = columns.filter(c => c && (c.boardId === id || (c as any).board_id === id));
     const order = columnOrders[id || ""] || [];
     return [...rawCols].sort((a, b) => {
       const idxA = order.indexOf(a.id);
@@ -589,9 +695,9 @@ export function BoardPage() {
     return () => window.removeEventListener("resize", handleResize);
   }, []);
 
-  // Auto-initialize default columns if a board becomes empty of columns
+  // Auto-initialize default columns if a board becomes empty of columns (only for board owner/editor, never for viewers or friend view)
   useEffect(() => {
-    if (!isLoadingData && board && boardColumns.length === 0) {
+    if (!isViewer && !isFriendBoard && !isLoadingData && !isLoadingFriendDashboard && !isLoadingDirectBoard && board && boardColumns.length === 0) {
       const col1Id = `c${Date.now()}1`;
       const col2Id = `c${Date.now()}2`;
       const col3Id = `c${Date.now()}3`;
@@ -617,13 +723,14 @@ export function BoardPage() {
         addColumn(board.id, "Done");
       }
     }
-  }, [board, boardColumns.length, isLoadingData, isAuthenticated]);
+  }, [board, boardColumns.length, isLoadingData, isLoadingFriendDashboard, isLoadingDirectBoard, isAuthenticated, isViewer, isFriendBoard]);
 
-  if (isLoadingData) {
+  if (isLoadingData || isLoadingFriendDashboard || isLoadingDirectBoard) {
     return (
       <Layout title="Loading Board...">
         <div className="flex flex-col items-center justify-center h-full gap-3">
           <div className="w-8 h-8 rounded-full border-4 border-primary/20 border-t-primary animate-spin" />
+          <p className="text-xs text-muted-foreground font-medium">Loading workspace...</p>
         </div>
       </Layout>
     );
@@ -770,15 +877,19 @@ export function BoardPage() {
   };
 
   // Board progress rate
-  const boardTasks = tasks.filter(t => t.boardId === board.id);
+  const boardTasks = useMemo(() => {
+    if (!board) return [];
+    return tasks.filter(t => t && (t.boardId === board.id || (t as any).board_id === board.id));
+  }, [tasks, board]);
+
   const doneTasksCount = boardTasks.filter(t => {
-    const col = boardColumns.find(c => c.id === t.columnId);
-    return col?.title.toLowerCase() === "done" || col?.title.toLowerCase() === "completed";
+    const col = boardColumns.find(c => c && c.id === t.columnId);
+    return col?.title?.toLowerCase() === "done" || col?.title?.toLowerCase() === "completed";
   }).length;
   const boardProgressPercentage = boardTasks.length > 0 ? Math.round((doneTasksCount / boardTasks.length) * 100) : 0;
 
   return (
-    <DndContext sensors={sensors} collisionDetection={closestCorners} onDragEnd={handleDragEnd}>
+    <DndContext sensors={sensors} collisionDetection={collisionDetectionStrategy} onDragEnd={handleDragEnd}>
       <Layout title={board.name}>
         <div className="flex flex-col h-full overflow-hidden select-none relative">
           {/* Board topbar */}
@@ -812,26 +923,74 @@ export function BoardPage() {
               </div>
             </div>
 
-            {/* Progress and column creation buttons */}
-            <div className="flex items-center gap-4.5 self-end sm:self-center shrink-0">
+            {/* Collaborators, Progress, Share, and Stage creation */}
+            <div className="flex items-center gap-3 self-end sm:self-center shrink-0 flex-wrap">
+              {/* Viewer Mode Badge */}
+              {isViewer && (
+                <div className="flex items-center gap-1.5 px-3 py-1 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-400 text-xs font-semibold">
+                  <Eye size={13} />
+                  <span>Viewer Mode</span>
+                </div>
+              )}
+
+              {/* Collaborators Avatar Stack */}
+              <button
+                onClick={() => setShowShareDialog(true)}
+                className="flex items-center -space-x-2 hover:opacity-85 transition cursor-pointer p-0.5"
+                title="View collaborators & invite friends"
+              >
+                <div 
+                  className="w-7 h-7 rounded-full border-2 border-background flex items-center justify-center font-bold text-[11px] shadow-sm bg-primary/20 text-primary shrink-0"
+                  title={`${ownerName} (${isOwner ? "You - Owner" : "Owner"})`}
+                >
+                  {ownerAvatar}
+                </div>
+                {members.slice(0, 3).map((m, idx) => (
+                  <div
+                    key={m.id || idx}
+                    className="w-7 h-7 rounded-full border-2 border-background flex items-center justify-center font-bold text-[11px] shadow-sm bg-muted text-foreground shrink-0"
+                    title={`${m.name || m.email} (${m.role})`}
+                  >
+                    {m.avatar || "U"}
+                  </div>
+                ))}
+                {members.length > 3 && (
+                  <div className="w-7 h-7 rounded-full border-2 border-background flex items-center justify-center font-bold text-[9px] bg-card text-muted-foreground border shrink-0">
+                    +{members.length - 3}
+                  </div>
+                )}
+              </button>
+
+              {/* 1-Click Share Button */}
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setShowShareDialog(true)}
+                className="font-bold gap-1.5 cursor-pointer text-xs h-8 border-primary/30 text-primary hover:bg-primary/10"
+              >
+                <UserPlus size={13} /> Share
+              </Button>
+
               {boardTasks.length > 0 && (
-                <div className="flex items-center gap-3 bg-muted/30 border border-border/30 rounded-xl px-3 py-1.5">
+                <div className="flex items-center gap-2.5 bg-muted/30 border border-border/30 rounded-xl px-3 py-1">
                   <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Progress</span>
-                  <div className="w-24">
+                  <div className="w-20">
                     <Progress value={boardProgressPercentage} className="h-1" />
                   </div>
                   <span className="text-[10px] font-black text-foreground">{boardProgressPercentage}%</span>
                 </div>
               )}
               
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setShowAddColumn(true)}
-                className="font-bold gap-1 cursor-pointer"
-              >
-                <Plus size={14} /> Add Stage
-              </Button>
+              {!isViewer && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setShowAddColumn(true)}
+                  className="font-bold gap-1 cursor-pointer h-8 text-xs"
+                >
+                  <Plus size={14} /> Add Stage
+                </Button>
+              )}
             </div>
           </div>
 
@@ -839,7 +998,7 @@ export function BoardPage() {
           <div className="flex-1 overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden bg-background/5 relative z-10">
             <div className="flex gap-5 p-6 h-full items-start w-full">
               {boardColumns.map((col, idx) => {
-                const rawTasks = tasks.filter(t => t.columnId === col.id);
+                const rawTasks = tasks.filter(t => t && (t.columnId === col.id || (t as any).column_id === col.id) && (t.boardId === board.id || (t as any).board_id === board.id));
                 const order = taskOrders[col.id] || [];
                 
                 // Sort according to client taskOrders
@@ -935,8 +1094,8 @@ export function BoardPage() {
 
             <DialogHeader className="flex flex-col items-center text-center space-y-3 pb-2 relative z-10">
               <div className="relative w-16 h-16 rounded-2xl bg-gradient-to-b from-primary/20 to-purple-500/10 border border-primary/30 flex items-center justify-center text-primary shadow-[0_0_30px_rgba(99,102,241,0.3)] shrink-0 group overflow-hidden">
-                <div className="absolute inset-0 bg-gradient-to-r from-primary/10 to-purple-500/10 animate-pulse" />
-                <LayoutGrid size={26} className="relative z-10 animate-bounce duration-1000 text-primary drop-shadow-[0_0_8px_rgba(99,102,241,0.8)]" />
+                <div className="absolute inset-0 bg-gradient-to-r from-primary/10 to-purple-500/10" />
+                <LayoutGrid size={26} className="relative z-10 text-primary drop-shadow-[0_0_8px_rgba(99,102,241,0.8)]" />
               </div>
               <DialogTitle className="text-xl font-extrabold tracking-tight text-foreground">Add Workflow Stage</DialogTitle>
               <p className="text-xs text-muted-foreground max-w-xs">
@@ -1121,6 +1280,13 @@ export function BoardPage() {
             </DialogFooter>
           </DialogContent>
         </Dialog>
+
+        {/* 1-Click Collaboration & Member Share Dialog */}
+        <ShareBoardDialog 
+          board={board} 
+          open={showShareDialog} 
+          onOpenChange={setShowShareDialog} 
+        />
       </Layout>
     </DndContext>
   );

@@ -4,14 +4,12 @@ import { Link, useLocation, useNavigate } from "react-router";
 import {
   ChevronLeft, ChevronRight, User, LogOut, Bot
 } from "lucide-react";
-import { useApp } from "../store";
 import { useAuth } from "../../contexts/AuthContext";
 import { Avatar, AvatarFallback, AvatarImage } from "@/app/components/ui/avatar";
 import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from "./ui/tooltip";
 import { navItems } from "../../config/navigation";
 
 export function Sidebar() {
-  const { activities } = useApp();
   const { userProfile, logout } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
@@ -31,7 +29,6 @@ export function Sidebar() {
   const [userMenuOpen, setUserMenuOpen] = useState(false);
 
   const isActive = (path: string) => location.pathname === path;
-  const unreadCount = activities.filter(a => !a.read).length;
 
   const handleLogout = async () => {
     setUserMenuOpen(false);
@@ -44,12 +41,10 @@ export function Sidebar() {
       "gt_boards",
       "gt_columns",
       "gt_tasks",
-      "gt_activity",
       "gt_goals",
       "gt_streak_goals",
       "gt_templates",
       "gt_metadata",
-      "gt_activities",
       "hactiq_coach_messages",
       "hactiq_coach_open"
     ];
@@ -92,7 +87,6 @@ export function Sidebar() {
         <nav className="flex-1 p-2 space-y-1 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {navItems.map((item) => {
             const Icon = item.icon;
-            const badge = item.label === "Activities" ? unreadCount : undefined;
             return (
               <NavItem
                 key={item.path}
@@ -101,7 +95,6 @@ export function Sidebar() {
                 label={item.label}
                 active={isActive(item.path)}
                 collapsed={isCollapsed}
-                badge={badge}
               />
             );
           })}
@@ -151,7 +144,7 @@ export function Sidebar() {
                   >
                     <Avatar className="w-8 h-8 shrink-0">
                       {userProfile.avatarUrl ? (
-                        <AvatarImage src={userProfile.avatarUrl} alt={userProfile.name} className="object-cover" />
+                        <AvatarImage src={userProfile.avatarUrl} alt={userProfile.name} referrerPolicy="no-referrer" className="object-cover" />
                       ) : null}
                       <AvatarFallback className="text-xs font-semibold bg-muted text-foreground">
                         {userProfile.avatar}
@@ -195,7 +188,7 @@ export function Sidebar() {
               >
                 <Avatar className="w-8 h-8 shrink-0">
                   {userProfile.avatarUrl ? (
-                    <AvatarImage src={userProfile.avatarUrl} alt={userProfile.name} className="object-cover" />
+                    <AvatarImage src={userProfile.avatarUrl} alt={userProfile.name} referrerPolicy="no-referrer" className="object-cover" />
                   ) : null}
                   <AvatarFallback className="text-xs font-semibold bg-muted text-foreground">
                     {userProfile.avatar}

@@ -3,7 +3,7 @@ import { Layout } from "../Layout";
 import { useApp, Priority, Goal } from "../../store";
 import { Trash2, CheckCircle, Circle, ArrowRight, Calendar, StickyNote, Bot, Sparkles, Edit2, ChevronLeft, ChevronRight, BarChart3, History } from "lucide-react";
 import { toast } from "sonner";
-import { format, subDays } from "date-fns";
+import { format, subDays, subMonths } from "date-fns";
 import { suggestReschedule } from "../../../lib/groq";
 import { EditGoalDialog } from "./EditGoalDialog";
 import { PriorityBadge } from "./Shared";
@@ -16,11 +16,27 @@ export function YesterdayView() {
   const [editingGoal, setEditingGoal] = useState<Goal | null>(null);
   const [reviewDate, setReviewDate] = useState<Date>(() => subDays(new Date(), 1));
   
+  const thirteenMonthsAgo = React.useMemo(() => {
+    const d = subMonths(new Date(), 13);
+    d.setHours(0, 0, 0, 0);
+    return d;
+  }, []);
+  const isAtMinDay = reviewDate <= thirteenMonthsAgo;
+
   const reviewDateStr = format(reviewDate, "yyyy-MM-dd");
   const yesterdayGoals = goals.filter(g => g && g.date === reviewDateStr);
   const uncompleted = yesterdayGoals.filter(g => g && !g.completed);
 
-  const prevDay = () => setReviewDate(prev => subDays(prev, 1));
+  const prevDay = () => {
+    setReviewDate(prev => {
+      const prevVal = subDays(prev, 1);
+      if (prevVal < thirteenMonthsAgo) {
+        toast.info("Data is only retained and visible for the last 13 months.");
+        return prev;
+      }
+      return prevVal;
+    });
+  };
   const nextDay = () => {
     const today = new Date();
     const nextVal = subDays(reviewDate, -1);
@@ -105,8 +121,9 @@ export function YesterdayView() {
             <div className="flex items-center gap-2 bg-muted/30 border border-border/40 p-1.5 rounded-2xl select-none w-full sm:w-auto justify-between">
               <button 
                 onClick={prevDay} 
-                className="p-2 hover:bg-accent rounded-xl transition text-muted-foreground hover:text-foreground cursor-pointer"
-                title="Previous Day"
+                disabled={isAtMinDay}
+                className={`p-2 rounded-xl transition ${isAtMinDay ? "opacity-30 cursor-not-allowed text-muted-foreground/40" : "hover:bg-accent text-muted-foreground hover:text-foreground cursor-pointer"}`}
+                title={isAtMinDay ? "13-month data retention limit reached" : "Previous Day"}
               >
                 <ChevronLeft size={16} />
               </button>
@@ -120,6 +137,8 @@ export function YesterdayView() {
                   <ShadcnCalendar
                     mode="single"
                     selected={reviewDate}
+                    fromDate={thirteenMonthsAgo}
+                    toDate={subDays(new Date(), 1)}
                     onSelect={(date) => {
                       if (date) {
                         setReviewDate(date);

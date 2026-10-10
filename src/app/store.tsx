@@ -1,11 +1,12 @@
 // src/app/store.tsx
-import React, { createContext, useContext, useState, useCallback, useEffect } from "react";
+import React, { createContext, useContext, useState, useCallback, useEffect, useMemo } from "react";
 import { useTheme } from "next-themes";
 import { useAuth } from "../contexts/AuthContext";
-import { format, subDays, eachDayOfInterval } from "date-fns";
+import { format, subDays, subMonths, eachDayOfInterval, startOfMonth } from "date-fns";
 import { supabase } from "../lib/supabase";
 import { auth } from "../lib/firebase";
 import { useRealtimeTable } from "../hooks/useRealtimeTable";
+import { toast } from "sonner";
 
 export const getLocalDateString = (date = new Date()) => {
   const year = date.getFullYear();
@@ -26,6 +27,11 @@ export interface Goal {
   notes: string;
   streakId?: string;
   status: string;
+  startValue?: number;
+  targetValue?: number;
+  currentValue?: number;
+  unit?: string;
+  precision?: number;
 }
 
 export interface StreakGoal {
@@ -49,6 +55,11 @@ export interface GoalTemplateItem {
   category: string;
   priority: string;
   notes: string;
+  startValue?: number;
+  targetValue?: number;
+  currentValue?: number;
+  unit?: string;
+  precision?: number;
 }
 
 export interface GoalTemplate {
@@ -56,6 +67,8 @@ export interface GoalTemplate {
   user_id?: string;
   name: string;
   description?: string;
+  dueDate?: string;
+  shareCode?: string;
   items?: GoalTemplateItem[];
 }
 
@@ -104,30 +117,6 @@ export interface CustomConfig {
   assignees?: { id: string; name: string; role: string }[];
   labels?: { id: string; name: string; color: string }[];
   boardLabels?: Record<string, { id: string; name: string; color: string }[]>;
-}
-
-export type ActivityType =
-  | 'goal_created'
-  | 'goal_completed'
-  | 'goal_deleted'
-  | 'goal_moved'
-  | 'board_created'
-  | 'goal_edited'
-  | 'carried_forward'
-  | 'goal_archived'
-  | 'checklist_created'
-  | 'checklist_updated'
-  | 'checklist_deleted';
-
-export interface Activity {
-  id: string;
-  userId: string;
-  type: ActivityType;
-  message: string;
-  boardName?: string;
-  goalTitle?: string;
-  timestamp: string; // ISO String to persist
-  read: boolean;
 }
 
 const initialCustomConfig: CustomConfig = {
@@ -214,13 +203,61 @@ export interface Board {
   description: string;
   color: string;
   lastModified: string;
+  inviteCode?: string;
+  inviteRole?: 'editor' | 'viewer';
+  userId?: string;
+  ownerName?: string;
+  ownerEmail?: string;
+  ownerAvatar?: string;
+  publicViewEnabled?: boolean;
+  publicShareCode?: string;
 }
 
-export interface ActivityItem {
+export interface BoardMember {
   id: string;
-  text: string;
-  time: string;
-  boardName: string;
+  boardId: string;
+  userId?: string;
+  email?: string;
+  role: 'editor' | 'viewer';
+  status: 'pending' | 'accepted';
+  invitedBy?: string;
+  name?: string;
+  avatar?: string;
+  avatarUrl?: string;
+  createdAt?: string;
+}
+
+export interface TaskComment {
+  id: string;
+  taskId: string;
+  userId: string;
+  commentText: string;
+  createdAt: string;
+  userName?: string;
+  userAvatar?: string;
+  userAvatarUrl?: string;
+}
+
+export interface DashboardShare {
+  id: string;
+  ownerId: string;
+  ownerEmail: string;
+  ownerName: string;
+  ownerAvatar?: string;
+  ownerAvatarUrl?: string;
+  sharedWithEmail: string;
+  createdAt: string;
+}
+
+export interface FriendDashboardData {
+  ownerProfile: UserProfile;
+  boards: Board[];
+  columns: Column[];
+  tasks: Task[];
+  goals: Goal[];
+  streakGoals: StreakGoal[];
+  checklists: Checklist[];
+  dailyMetadata: Record<string, DayMetadata>;
 }
 
 const AVATARS = ["AC", "BK", "CL", "DM", "EW"];
@@ -298,19 +335,11 @@ const initialTasks: Task[] = [
   },
 ];
 
-const initialActivity: ActivityItem[] = [
-  { id: "a1", text: 'Moved "Design new onboarding flow" to In Progress', time: "2 min ago", boardName: "Product Roadmap" },
-  { id: "a2", text: 'Created task "Fix login redirect bug"', time: "1 hr ago", boardName: "Bug Tracker" },
-  { id: "a3", text: 'Completed "Set up CI/CD pipeline"', time: "3 hrs ago", boardName: "Product Roadmap" },
-  { id: "a4", text: 'Added comment on "Homepage redesign"', time: "5 hrs ago", boardName: "Marketing Campaign" },
-  { id: "a5", text: 'Assigned "Memory leak in dashboard" to AC', time: "Yesterday", boardName: "Bug Tracker" },
-];
-
 const todayStr = getLocalDateString();
 const yesterdayStr = getLocalDateString(subDays(new Date(), 1));
 
 const initialGoals: Goal[] = [
-  { id: "g1", title: "Morning Exercise", category: "Health", priority: "high", completed: true, date: todayStr, notes: "Felt great!", status: "done" },
+  { id: "g1", title: "Morning Exercise", category: "Health", priority: "high", completed: false, date: todayStr, notes: "Daily workout", status: "todo" },
   { id: "g2", title: "Learn 5 new JS patterns", category: "Learning", priority: "medium", completed: false, date: todayStr, notes: "", status: "todo" },
   { id: "g3", title: "Complete Project Report", category: "Work", priority: "high", completed: true, date: yesterdayStr, notes: "Sent to boss.", status: "done" },
   { id: "g4", title: "Read 20 pages", category: "Personal", priority: "low", completed: false, date: yesterdayStr, notes: "", status: "todo" }
@@ -319,18 +348,21 @@ const initialGoals: Goal[] = [
 const initialTemplates: GoalTemplate[] = [
   {
     id: "gt1",
-    name: "Meditation & Mind",
-    description: "Daily mindfulness routines",
+    name: "Morning Focus & Fitness",
+    description: "Daily quantitative health & learning routine",
     items: [
-      { id: "gti1", template_id: "gt1", title: "Meditation", category: "Health", priority: "medium", notes: "15 minutes mindfulness" }
+      { id: "gti1", template_id: "gt1", title: "Morning Run", category: "Health", priority: "high", notes: "Target distance in kilometers", startValue: 0, targetValue: 5, currentValue: 0, unit: "km", precision: 0.5 },
+      { id: "gti2", template_id: "gt1", title: "Read Technical Book", category: "Learning", priority: "medium", notes: "Pages per day", startValue: 0, targetValue: 30, currentValue: 0, unit: "pages", precision: 1 },
+      { id: "gti3", template_id: "gt1", title: "Hydration Intake", category: "Health", priority: "medium", notes: "Water intake tracking", startValue: 0, targetValue: 3, currentValue: 0, unit: "liters", precision: 0.25 }
     ]
   },
   {
     id: "gt2",
-    name: "Inbox Zero",
-    description: "Clear work communications",
+    name: "Productivity Sprint",
+    description: "Deep work hours and task completion pipeline",
     items: [
-      { id: "gti2", template_id: "gt2", title: "Inbox Zero", category: "Work", priority: "high", notes: "Clear all emails" }
+      { id: "gti4", template_id: "gt2", title: "Deep Work Sessions", category: "Work", priority: "high", notes: "Focus hours without distractions", startValue: 0, targetValue: 4, currentValue: 0, unit: "hours", precision: 0.5 },
+      { id: "gti5", template_id: "gt2", title: "Process Pull Requests", category: "Work", priority: "medium", notes: "Code reviews completed", startValue: 0, targetValue: 5, currentValue: 0, unit: "PRs", precision: 1 }
     ]
   }
 ];
@@ -343,7 +375,6 @@ export interface AppState {
   boards: Board[];
   columns: Column[];
   tasks: Task[];
-  activity: ActivityItem[];
   theme: "light" | "dark" | "system";
   avatarColors: Record<string, string>;
   goals: Goal[];
@@ -354,8 +385,14 @@ export interface AppState {
   aiFeaturesConfig: Record<string, boolean>;
   customConfig: CustomConfig;
   userProfile: UserProfile;
-  activities: Activity[];
   checklists: Checklist[];
+  // Dashboard Sharing / Friends
+  dashboardShares: DashboardShare[];
+  sharedWithMeDashboards: DashboardShare[];
+  viewingFriendDashboard: DashboardShare | null;
+  friendDashboardData: FriendDashboardData | null;
+  isLoadingFriendDashboard: boolean;
+  isFriendView: boolean;
 }
 
 export interface AppContextValue extends AppState {
@@ -374,6 +411,7 @@ export interface AppContextValue extends AppState {
   // Goal Tracker Methods
   addGoal: (goal: Omit<Goal, "id">) => void;
   updateGoal: (id: string, updates: Partial<Goal>) => void;
+  updateGoalProgress: (id: string, currentValue: number) => void;
   deleteGoal: (id: string) => void;
   toggleGoal: (id: string) => void;
   carryForwardGoal: (id: string) => void;
@@ -383,26 +421,69 @@ export interface AppContextValue extends AppState {
   deleteStreakGoal: (id: string) => void;
   regenerateAllStreakGoals: () => void;
   generateMissingStreakInstances: (streak: StreakGoal, currentGoals: Goal[]) => Goal[];
+  // Collaboration & Team Members
+  boardMembers: Record<string, BoardMember[]>;
+  fetchBoardMembers: (boardId: string) => Promise<BoardMember[]>;
+  inviteMemberToBoard: (boardId: string, email: string, role?: 'editor' | 'viewer') => Promise<void>;
+  removeMemberFromBoard: (boardId: string, memberId: string) => Promise<void>;
+  getBoardInviteLink: (boardId: string) => string;
+  updateBoardInviteRole: (boardId: string, role: 'editor' | 'viewer') => Promise<void>;
+  joinBoardByInviteCode: (inviteCode: string) => Promise<{ success: boolean; boardId?: string; error?: string }>;
+  getBoardRole: (boardId: string) => 'owner' | 'editor' | 'viewer';
+  getBoardPublicShareLink: (boardId: string) => string;
+  toggleBoardPublicView: (boardId: string, enabled: boolean) => Promise<{ success: boolean; shareLink?: string }>;
+  getPublicBoardView: (shareCode: string) => Promise<{ board: Board; columns: Column[]; tasks: Task[] } | null>;
+  // Task Comments
+  taskComments: Record<string, TaskComment[]>;
+  fetchTaskComments: (taskId: string) => Promise<TaskComment[]>;
+  addTaskComment: (taskId: string, commentText: string) => Promise<TaskComment | null>;
+  deleteTaskComment: (commentId: string, taskId: string) => Promise<void>;
   // Templates & Metadata
-  addTemplate: (name: string, description: string, items: { title: string; category: string; priority: string; notes: string }[]) => void;
-  updateTemplate: (id: string, name: string, description: string, items: { title: string; category: string; priority: string; notes: string }[]) => void;
+  addTemplate: (name: string, description: string, items: { 
+    title: string; 
+    category: string; 
+    priority: string; 
+    notes: string; 
+    startValue?: number;
+    targetValue?: number;
+    currentValue?: number;
+    unit?: string;
+    precision?: number;
+  }[], dueDate?: string) => void;
+  updateTemplate: (id: string, name: string, description: string, items: { 
+    title: string; 
+    category: string; 
+    priority: string; 
+    notes: string; 
+    startValue?: number;
+    targetValue?: number;
+    currentValue?: number;
+    unit?: string;
+    precision?: number;
+  }[], dueDate?: string) => void;
+  updateTemplateItemProgress: (templateId: string, itemId: string, currentValue: number) => void;
   deleteTemplate: (id: string) => void;
+  getTemplateShareLink: (templateId: string) => string;
+  getSharedTemplate: (shareCodeOrId: string) => Promise<GoalTemplate | null>;
+  importSharedTemplate: (template: GoalTemplate) => Promise<void>;
   setDayMetadata: (date: string, metadata: Partial<DayMetadata>) => void;
   // Checklists
   addChecklist: (checklist: Omit<Checklist, "id" | "createdAt">) => void;
   updateChecklist: (id: string, updates: Partial<Checklist>) => void;
   deleteChecklist: (id: string) => void;
+  // Dashboard Sharing / Friends
+  shareDashboardWithEmail: (email: string) => Promise<{ success: boolean; message: string }>;
+  revokeDashboardShare: (shareId: string) => Promise<void>;
+  switchToFriendDashboard: (share: DashboardShare) => Promise<void>;
+  switchToPersonalDashboard: () => void;
+  refreshDashboardShares: () => Promise<void>;
+  fetchFriendBoardDetails: (boardId: string) => Promise<{ board: Board; columns: Column[]; tasks: Task[] } | null>;
   // AI Config
   setGroqApiKey: (key: string) => void;
   toggleAiFeature: (featureKey: string, enabled: boolean) => void;
   updateCustomConfig: (updates: Partial<CustomConfig>) => void;
   // User Profile
   updateUserProfile: (profile: Partial<UserProfile>) => void;
-  // Activity Logging System Actions
-  addActivity: (activity: Omit<Activity, 'id' | 'timestamp' | 'userId' | 'read'>) => void;
-  markAllActivitiesAsRead: () => void;
-  markActivityRead: (id: string) => void;
-  deleteActivity: (id: string) => void;
   isLoadingData: boolean;
 }
 
@@ -429,17 +510,88 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const { user, isAuthenticated, userProfile, updateUserProfile, uid } = useAuth();
 
+  // --- Dashboard Sharing & Friend Dashboard State ---
+  const [mySharedDashboards, setMySharedDashboards] = useState<DashboardShare[]>(() => safeParse("gt_my_dashboard_shares", []));
+  const [sharedWithMeDashboards, setSharedWithMeDashboards] = useState<DashboardShare[]>(() => safeParse("gt_shared_with_me_dashboards", []));
+  const [viewingFriendDashboard, setViewingFriendDashboard] = useState<DashboardShare | null>(() => safeParse("gt_viewing_friend_dashboard", null));
+  const [friendDashboardData, setFriendDashboardData] = useState<FriendDashboardData | null>(() => safeParse("gt_friend_dashboard_data", null));
+  const [isLoadingFriendDashboard, setIsLoadingFriendDashboard] = useState<boolean>(false);
+
+  const isFriendView = Boolean(viewingFriendDashboard && friendDashboardData);
+
+  const guardFriendView = useCallback(() => {
+    if (isFriendView) {
+      toast.info("Viewer mode: You have read-only access to this dashboard.");
+      return true;
+    }
+    return false;
+  }, [isFriendView]);
+
   const { data: boards, setData: setBoards, isLoading: isLoadingBoards } = useRealtimeTable<Board>(
     "boards",
     uid,
     {
-      guestData: safeParse("gt_boards", initialBoards),
+      guestData: (() => {
+        const cached = safeParse("gt_boards", initialBoards);
+        if (uid && Array.isArray(cached)) {
+          return cached.filter((b: any) => !b.userId || b.userId === uid);
+        }
+        return cached;
+      })(),
+      customFetch: async (userId: string) => {
+        // 1. Boards owned by this user
+        const { data: owned, error: ownedErr } = await supabase
+          .from("boards")
+          .select("*")
+          .eq("user_id", userId);
+
+        if (ownedErr) console.error("Error fetching owned boards:", ownedErr);
+
+        // 2. Boards where user is an accepted collaborator
+        const { data: memberships, error: memErr } = await supabase
+          .from("board_members")
+          .select("board_id")
+          .eq("user_id", userId)
+          .eq("status", "accepted");
+
+        if (memErr) console.error("Error fetching memberships:", memErr);
+
+        const sharedBoardIds = (memberships || []).map((m: any) => m.board_id);
+
+        let shared: any[] = [];
+        if (sharedBoardIds.length > 0) {
+          const { data: sharedData, error: sharedErr } = await supabase
+            .from("boards")
+            .select("*")
+            .in("id", sharedBoardIds);
+
+          if (sharedErr) console.error("Error fetching shared boards:", sharedErr);
+          shared = sharedData || [];
+        }
+
+        // Combine and deduplicate
+        const map = new Map<string, any>();
+        (owned || []).forEach((b: any) => map.set(b.id, b));
+        shared.forEach((b: any) => map.set(b.id, b));
+
+        return Array.from(map.values());
+      },
+      filterField: null,
+      shouldAcceptRow: () => true,
       mapRow: (b: any) => ({
         id: b.id,
         name: b.name,
         description: b.description || "",
         color: b.color || "#6366f1",
-        lastModified: b.last_modified
+        lastModified: b.last_modified,
+        inviteCode: b.invite_code,
+        inviteRole: b.invite_role || "editor",
+        userId: b.user_id,
+        ownerName: b.owner_name,
+        ownerEmail: b.owner_email,
+        ownerAvatar: b.owner_avatar,
+        publicViewEnabled: !!b.public_view_enabled,
+        publicShareCode: b.public_share_code
       })
     }
   );
@@ -448,8 +600,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     "columns",
     uid,
     {
-      filterField: null, // Subscribe to columns without client-side filter (secured via database RLS)
+      filterField: null,
+      shouldAcceptRow: () => true,
       guestData: safeParse("gt_columns", initialColumns),
+      customFetch: async (userId: string) => {
+        const { data: owned } = await supabase.from("boards").select("id").eq("user_id", userId);
+        const { data: mems } = await supabase.from("board_members").select("board_id").eq("user_id", userId).eq("status", "accepted");
+        const allowedBoardIds = Array.from(new Set([
+          ...(owned || []).map((b: any) => b.id),
+          ...(mems || []).map((m: any) => m.board_id)
+        ]));
+        if (allowedBoardIds.length === 0) return [];
+        const { data } = await supabase.from("columns").select("*").in("board_id", allowedBoardIds);
+        return data || [];
+      },
       mapRow: (c: any) => ({
         id: c.id,
         title: c.title,
@@ -462,8 +626,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     "tasks",
     uid,
     {
-      filterField: null, // Subscribe to tasks without client-side filter (secured via database RLS)
+      filterField: null,
+      shouldAcceptRow: () => true,
       guestData: safeParse("gt_tasks", initialTasks),
+      customFetch: async (userId: string) => {
+        const { data: owned } = await supabase.from("boards").select("id").eq("user_id", userId);
+        const { data: mems } = await supabase.from("board_members").select("board_id").eq("user_id", userId).eq("status", "accepted");
+        const allowedBoardIds = Array.from(new Set([
+          ...(owned || []).map((b: any) => b.id),
+          ...(mems || []).map((m: any) => m.board_id)
+        ]));
+        if (allowedBoardIds.length === 0) return [];
+        const { data } = await supabase.from("tasks").select("*").in("board_id", allowedBoardIds);
+        return data || [];
+      },
       mapRow: (t: any) => ({
         id: t.id,
         title: t.title,
@@ -481,13 +657,81 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   );
 
+  // Listen for board membership changes to sync shared boards in real-time
+  useEffect(() => {
+    if (!uid || !isAuthenticated) return;
+
+    const channel = supabase
+      .channel(`rt-my-memberships-${uid}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "board_members",
+          filter: `user_id=eq.${uid}`
+        },
+        async () => {
+          try {
+            const { data: owned } = await supabase.from("boards").select("*").eq("user_id", uid);
+            const { data: mems } = await supabase.from("board_members").select("board_id").eq("user_id", uid).eq("status", "accepted");
+            const memIds = (mems || []).map((m: any) => m.board_id);
+            let shared: any[] = [];
+            if (memIds.length > 0) {
+              const { data: s } = await supabase.from("boards").select("*").in("id", memIds);
+              shared = s || [];
+            }
+            const map = new Map<string, any>();
+            (owned || []).forEach((b: any) => map.set(b.id, b));
+            shared.forEach((b: any) => map.set(b.id, b));
+            const newBoards: Board[] = Array.from(map.values()).map((b: any) => ({
+              id: b.id,
+              name: b.name,
+              description: b.description || "",
+              color: b.color || "#6366f1",
+              lastModified: b.last_modified,
+              inviteCode: b.invite_code,
+              inviteRole: b.invite_role || "editor",
+              userId: b.user_id,
+              ownerName: b.owner_name,
+              ownerEmail: b.owner_email,
+              ownerAvatar: b.owner_avatar
+            }));
+            setBoards(newBoards);
+          } catch (e) {
+            console.error("Error refreshing shared boards:", e);
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [uid, isAuthenticated, setBoards]);
+
   const { data: goals, setData: setGoals, isLoading: isLoadingGoals } = useRealtimeTable<Goal>(
     "goals",
     uid,
     {
       orderByField: "created_at",
       orderDescending: true,
-      guestData: safeParse("gt_goals", initialGoals),
+      guestData: safeParse("gt_goals", initialGoals).filter((g: any) => !g.date || g.date >= format(subMonths(new Date(), 13), "yyyy-MM-dd")),
+      customFetch: async (userId: string) => {
+        const cutoffDateStr = format(subMonths(new Date(), 13), "yyyy-MM-dd");
+        const { data, error } = await supabase
+          .from("goals")
+          .select("*")
+          .eq("user_id", userId)
+          .gte("date", cutoffDateStr)
+          .order("created_at", { ascending: false });
+        if (error) throw error;
+        return data || [];
+      },
+      shouldAcceptRow: (row: any) => {
+        const cutoffDateStr = format(subMonths(new Date(), 13), "yyyy-MM-dd");
+        return !row.date || row.date >= cutoffDateStr;
+      },
       mapRow: (g: any) => ({
         id: g.id,
         title: g.title,
@@ -497,7 +741,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         date: g.date,
         notes: g.notes || "",
         streakId: g.streak_id || undefined,
-        status: g.status || "todo"
+        status: g.status || "todo",
+        startValue: g.start_value !== null && g.start_value !== undefined ? Number(g.start_value) : undefined,
+        targetValue: g.target_value !== null && g.target_value !== undefined ? Number(g.target_value) : undefined,
+        currentValue: g.current_value !== null && g.current_value !== undefined ? Number(g.current_value) : (g.start_value !== null && g.start_value !== undefined ? Number(g.start_value) : undefined),
+        unit: g.unit || "",
+        precision: g.precision !== null && g.precision !== undefined ? Number(g.precision) : 1
       })
     }
   );
@@ -540,25 +789,31 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   // Goal Templates are split into templates and nested template items
-  const { data: rawTemplates, isLoading: isLoadingTemplates } = useRealtimeTable<any>(
+  const { data: rawTemplates, setData: setRawTemplates, isLoading: isLoadingTemplates } = useRealtimeTable<any>(
     "goal_templates",
     uid,
     {
+      filterField: null,
+      shouldAcceptRow: () => true,
       guestData: safeParse("gt_templates", initialTemplates),
       mapRow: (t: any) => ({
         id: t.id,
         user_id: t.user_id,
         name: t.name,
-        description: t.description || ""
+        description: t.description || "",
+        dueDate: t.due_date || "",
+        shareCode: t.share_code || "",
+        items: Array.isArray(t.items) ? t.items : undefined
       })
     }
   );
 
-  const { data: templateItems, isLoading: isLoadingTemplateItems } = useRealtimeTable<any>(
+  const { data: templateItems, setData: setTemplateItems, isLoading: isLoadingTemplateItems } = useRealtimeTable<any>(
     "goal_template_items",
     uid,
     {
       filterField: null,
+      shouldAcceptRow: () => true,
       guestData: [],
       mapRow: (item: any) => ({
         id: item.id,
@@ -566,25 +821,118 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         title: item.title,
         category: item.category || "Other",
         priority: item.priority || "medium",
-        notes: item.notes || ""
+        notes: item.notes || "",
+        startValue: item.start_value !== null && item.start_value !== undefined ? Number(item.start_value) : undefined,
+        targetValue: item.target_value !== null && item.target_value !== undefined ? Number(item.target_value) : undefined,
+        currentValue: item.current_value !== null && item.current_value !== undefined ? Number(item.current_value) : (item.start_value !== null && item.start_value !== undefined ? Number(item.start_value) : undefined),
+        unit: item.unit || "",
+        precision: item.precision !== null && item.precision !== undefined ? Number(item.precision) : 1
       })
     }
   );
 
-  const [templates, setTemplates] = useState<GoalTemplate[]>(() => safeParse("gt_templates", initialTemplates));
+  const [templates, setTemplates] = useState<GoalTemplate[]>(() => {
+    const deletedIds = new Set<string>(safeParse("gt_deleted_templates", []));
+    const cached = safeParse<GoalTemplate[]>("gt_templates", initialTemplates);
+    return (Array.isArray(cached) ? cached : initialTemplates).filter(t => t && t.id && !deletedIds.has(t.id));
+  });
 
   useEffect(() => {
+    const deletedIds = new Set<string>(safeParse("gt_deleted_templates", []));
+
     if (!isAuthenticated) {
-      setTemplates(safeParse("gt_templates", initialTemplates));
+      const cached = safeParse<GoalTemplate[]>("gt_templates", initialTemplates);
+      setTemplates((Array.isArray(cached) ? cached : initialTemplates).filter(t => t && t.id && !deletedIds.has(t.id)));
       return;
     }
-    setTemplates(
-      rawTemplates.map((t) => ({
-        ...t,
-        items: templateItems.filter((item) => item.template_id === t.id)
-      }))
-    );
-  }, [rawTemplates, templateItems, isAuthenticated]);
+
+    // Never wipe templates if initial query is still in flight and rawTemplates hasn't populated
+    if (isLoadingTemplates && rawTemplates.length === 0) {
+      return;
+    }
+
+    setTemplates((prev) => {
+      // 1. Retrieve all locally known goals from localStorage cache
+      const cachedTemplates: GoalTemplate[] = safeParse("gt_templates", initialTemplates);
+
+      // 2. Build map of all goals known locally (cached + in-memory prev)
+      const goalMap = new Map<string, GoalTemplate>();
+
+      // Seed with cached templates from localStorage first (excluding deleted)
+      (Array.isArray(cachedTemplates) ? cachedTemplates : []).forEach(t => {
+        if (t && t.id && !deletedIds.has(t.id)) {
+          goalMap.set(t.id, t);
+        }
+      });
+
+      // Overlay in-memory prev (which may have unpersisted or just-added templates)
+      (Array.isArray(prev) ? prev : []).forEach(t => {
+        if (t && t.id && !deletedIds.has(t.id)) {
+          goalMap.set(t.id, t);
+        }
+      });
+
+      // 3. If rawTemplates has data from Supabase, overlay/merge each rawTemplate
+      (Array.isArray(rawTemplates) ? rawTemplates : []).forEach((t) => {
+        if (!t || !t.id || deletedIds.has(t.id)) return;
+        const existing = goalMap.get(t.id);
+
+        // Priority 1: Normalized items from goal_template_items table if populated
+        const fromItemsTable = templateItems.filter((item) => item.template_id === t.id);
+        let resolvedItems: GoalTemplateItem[] = [];
+
+        if (fromItemsTable.length > 0) {
+          resolvedItems = fromItemsTable;
+        } else if (Array.isArray(t.items) && t.items.length > 0) {
+          resolvedItems = t.items;
+        } else if (existing && Array.isArray(existing.items) && existing.items.length > 0) {
+          resolvedItems = existing.items;
+        }
+
+        // Merge item progress values so slider/checkbox values are never overwritten by stale DB values
+        const mergedItems = (resolvedItems.length > 0 ? resolvedItems : (existing?.items || [])).map(item => {
+          const localItem = existing?.items?.find(i => i.id === item.id);
+          return {
+            ...item,
+            currentValue: (item.currentValue !== undefined && item.currentValue !== null)
+              ? item.currentValue
+              : (localItem?.currentValue ?? item.startValue ?? 0)
+          };
+        });
+
+        goalMap.set(t.id, {
+          ...existing,
+          ...t,
+          dueDate: t.dueDate || existing?.dueDate || "",
+          description: t.description !== undefined ? t.description : (existing?.description || ""),
+          items: mergedItems
+        });
+      });
+
+      // 4. Return all goals from the map.
+      // Order: rawTemplates first (if any), followed by any local/cached goals not yet in rawTemplates
+      const result: GoalTemplate[] = [];
+      const seen = new Set<string>();
+
+      (Array.isArray(rawTemplates) ? rawTemplates : []).forEach(t => {
+        if (t && t.id && !deletedIds.has(t.id)) {
+          const item = goalMap.get(t.id);
+          if (item) {
+            result.push(item);
+            seen.add(t.id);
+          }
+        }
+      });
+
+      goalMap.forEach((item, id) => {
+        if (!seen.has(id) && !deletedIds.has(id)) {
+          result.push(item);
+        }
+      });
+
+      return result;
+    });
+  }, [rawTemplates, templateItems, isAuthenticated, isLoadingTemplates]);
 
   // Day Metadata mapping
   interface DayMetadataRow {
@@ -599,6 +947,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     {
       guestData: [],
       primaryKeyField: "date",
+      customFetch: async (userId: string) => {
+        const cutoffDateStr = format(subMonths(new Date(), 13), "yyyy-MM-dd");
+        const { data, error } = await supabase
+          .from("day_metadata")
+          .select("*")
+          .eq("user_id", userId)
+          .gte("date", cutoffDateStr);
+        if (error) throw error;
+        return data || [];
+      },
+      shouldAcceptRow: (row: any) => {
+        const cutoffDateStr = format(subMonths(new Date(), 13), "yyyy-MM-dd");
+        return !row.date || row.date >= cutoffDateStr;
+      },
       mapRow: (m: any) => ({
         id: m.date,
         mood: m.mood || undefined,
@@ -607,60 +969,42 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   );
 
-  const [dailyMetadata, setDailyMetadata] = useState<Record<string, DayMetadata>>(() => safeParse("gt_metadata", initialMetadata));
+  const [dailyMetadata, setDailyMetadata] = useState<Record<string, DayMetadata>>(() => {
+    const raw = safeParse("gt_metadata", initialMetadata);
+    const cutoffDateStr = format(subMonths(new Date(), 13), "yyyy-MM-dd");
+    const filtered: Record<string, DayMetadata> = {};
+    Object.keys(raw || {}).forEach(k => {
+      if (k >= cutoffDateStr) {
+        filtered[k] = raw[k];
+      }
+    });
+    return filtered;
+  });
 
   useEffect(() => {
+    const cutoffDateStr = format(subMonths(new Date(), 13), "yyyy-MM-dd");
     if (!isAuthenticated) {
-      setDailyMetadata(safeParse("gt_metadata", initialMetadata));
+      const raw = safeParse("gt_metadata", initialMetadata);
+      const filtered: Record<string, DayMetadata> = {};
+      Object.keys(raw || {}).forEach(k => {
+        if (k >= cutoffDateStr) {
+          filtered[k] = raw[k];
+        }
+      });
+      setDailyMetadata(filtered);
       return;
     }
     const metaRecord: Record<string, DayMetadata> = {};
     metadataList.forEach((m) => {
-      metaRecord[m.id] = {
-        mood: m.mood,
-        energy: m.energy
-      };
+      if (m.id >= cutoffDateStr) {
+        metaRecord[m.id] = {
+          mood: m.mood,
+          energy: m.energy
+        };
+      }
     });
     setDailyMetadata(metaRecord);
   }, [metadataList, isAuthenticated]);
-
-  // Activities & Recent Activity log
-  const { data: activities, setData: setActivities, isLoading: isLoadingActivities } = useRealtimeTable<Activity>(
-    "activities",
-    uid,
-    {
-      orderByField: "timestamp",
-      orderDescending: true,
-      guestData: safeParse("gt_activities", []),
-      mapRow: (act: any) => ({
-        id: act.id,
-        userId: act.user_id,
-        type: act.type as any,
-        message: act.message,
-        boardName: act.board_name || undefined,
-        goalTitle: act.goal_title || undefined,
-        timestamp: act.timestamp,
-        read: act.read
-      })
-    }
-  );
-
-  const [activity, setActivity] = useState<ActivityItem[]>(() => safeParse("gt_activity", initialActivity));
-
-  useEffect(() => {
-    if (!isAuthenticated) {
-      setActivity(safeParse("gt_activity", initialActivity));
-      return;
-    }
-    setActivity(
-      activities.slice(0, 10).map((act) => ({
-        id: act.id,
-        text: act.message,
-        time: "Synced",
-        boardName: act.board_name || ""
-      }))
-    );
-  }, [activities, isAuthenticated]);
 
   // User preferences (configs, themes, Groq Key)
   const { data: userPreferencesList, isLoading: isLoadingPrefs } = useRealtimeTable<any>(
@@ -737,27 +1081,33 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       isLoadingTemplates ||
       isLoadingTemplateItems ||
       isLoadingMetadata ||
-      isLoadingActivities ||
       isLoadingPrefs ||
       isLoadingChecklists
     );
 
   // Local storage synchronization for instant loading cache
   useEffect(() => {
+    const cutoffDateStr = format(subMonths(new Date(), 13), "yyyy-MM-dd");
+    const filteredGoals = goals.filter(g => !g.date || g.date >= cutoffDateStr);
+    const filteredMetadata: Record<string, DayMetadata> = {};
+    Object.keys(dailyMetadata || {}).forEach(k => {
+      if (k >= cutoffDateStr) {
+        filteredMetadata[k] = dailyMetadata[k];
+      }
+    });
+
     localStorage.setItem("gt_boards", JSON.stringify(boards));
     localStorage.setItem("gt_columns", JSON.stringify(columns));
     localStorage.setItem("gt_tasks", JSON.stringify(tasks));
-    localStorage.setItem("gt_activity", JSON.stringify(activity));
-    localStorage.setItem("gt_goals", JSON.stringify(goals));
+    localStorage.setItem("gt_goals", JSON.stringify(filteredGoals));
     localStorage.setItem("gt_streak_goals", JSON.stringify(streakGoals));
     localStorage.setItem("gt_templates", JSON.stringify(templates));
-    localStorage.setItem("gt_metadata", JSON.stringify(dailyMetadata));
+    localStorage.setItem("gt_metadata", JSON.stringify(filteredMetadata));
     localStorage.setItem("gt_groq_api_key", JSON.stringify(groqApiKey));
     localStorage.setItem("gt_ai_features", JSON.stringify(aiFeaturesConfig));
     localStorage.setItem("gt_custom_config", JSON.stringify(customConfig));
-    localStorage.setItem("gt_activities", JSON.stringify(activities));
     localStorage.setItem("gt_checklists", JSON.stringify(checklists));
-  }, [boards, columns, tasks, activity, goals, streakGoals, templates, dailyMetadata, groqApiKey, aiFeaturesConfig, customConfig, activities, checklists]);
+  }, [boards, columns, tasks, goals, streakGoals, templates, dailyMetadata, groqApiKey, aiFeaturesConfig, customConfig, checklists]);
   
   const { theme: nextTheme, setTheme: setNextTheme } = useTheme();
 
@@ -812,85 +1162,33 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const getAvatarColor = (initials: string) => avatarColorMap[initials] ?? "#6366f1";
 
-  // Activity Logger Action
-  const addActivity = useCallback((act: Omit<Activity, 'id' | 'timestamp' | 'userId' | 'read'>) => {
-    const userId = auth.currentUser?.uid;
-    const newActivity: Activity = {
-      id: `act_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
-      userId: userId || "guest_user",
-      timestamp: new Date().toISOString(),
-      read: false,
-      ...act
-    };
-
-    setActivities(prev => [newActivity, ...prev].slice(0, 100));
-
-    // Keep the legacy simple activity list updated
-    setActivity(prev => [{
-      id: `a${Date.now()}`, text: act.message, time: "just now", boardName: act.boardName || ""
-    }, ...prev.slice(0, 9)]);
-
-    if (userId && isAuthenticated) {
-      supabase.from("activities").insert({
-        id: newActivity.id,
-        user_id: userId,
-        type: newActivity.type,
-        message: newActivity.message,
-        board_name: newActivity.boardName,
-        goal_title: newActivity.goalTitle,
-        timestamp: newActivity.timestamp,
-        read: newActivity.read
-      }).then(({ error }) => {
-        if (error) console.error("Error recording activity in database:", error);
-      });
-    }
-  }, [isAuthenticated]);
-
-  const markAllActivitiesAsRead = useCallback(() => {
-    setActivities(prev => prev.map(a => a.read ? a : { ...a, read: true }));
-    const userId = auth.currentUser?.uid;
-    if (userId && isAuthenticated) {
-      supabase.from("activities")
-        .update({ read: true })
-        .eq("user_id", userId)
-        .eq("read", false)
-        .then(({ error }) => {
-          if (error) console.error("Error marking database activities as read:", error);
-        });
-    }
-  }, [isAuthenticated]);
-
-  const markActivityRead = useCallback((id: string) => {
-    setActivities(prev => prev.map(a => a.id === id ? { ...a, read: true } : a));
-    const userId = auth.currentUser?.uid;
-    if (userId && isAuthenticated) {
-      supabase.from("activities")
-        .update({ read: true })
-        .eq("id", id)
-        .then(({ error }) => {
-          if (error) console.error("Error marking database activity as read:", error);
-        });
-    }
-  }, [isAuthenticated]);
-
-  const deleteActivity = useCallback((id: string) => {
-    setActivities(prev => prev.filter(a => a.id !== id));
-    const userId = auth.currentUser?.uid;
-    if (userId && isAuthenticated) {
-      supabase.from("activities")
-        .delete()
-        .eq("id", id)
-        .then(({ error }) => {
-          if (error) console.error("Error deleting database activity:", error);
-        });
-    }
-  }, [isAuthenticated]);
-
   const createBoard = useCallback((name: string, description: string, color: string) => {
+    if (guardFriendView()) return { board: {} as any, columns: [] };
     const userId = auth.currentUser?.uid;
     const id = `b${Date.now()}`;
     const lastMod = getLocalDateString();
-    const newBoard: Board = { id, name, description, color, lastModified: lastMod };
+    const inviteCode = `inv_${Math.random().toString(36).substring(2, 12)}`;
+    const ownerName = userProfile?.name || auth.currentUser?.displayName || "You";
+    const ownerEmail = userProfile?.email || auth.currentUser?.email || "";
+    const ownerAvatar = userProfile?.avatar || (ownerName ? ownerName.slice(0, 2).toUpperCase() : "ME");
+
+    const publicShareCode = `view_${Math.random().toString(36).substring(2, 10)}`;
+
+    const newBoard: Board = { 
+      id, 
+      name, 
+      description, 
+      color, 
+      lastModified: lastMod,
+      inviteCode,
+      inviteRole: "editor",
+      publicViewEnabled: false,
+      publicShareCode,
+      userId,
+      ownerName,
+      ownerEmail,
+      ownerAvatar
+    };
 
     const col1Id = `c${Date.now()}1`;
     const col2Id = `c${Date.now()}2`;
@@ -915,7 +1213,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           name,
           description,
           color,
-          last_modified: lastMod
+          invite_code: inviteCode,
+          invite_role: "editor",
+          public_view_enabled: false,
+          public_share_code: publicShareCode,
+          last_modified: lastMod,
+          owner_name: ownerName,
+          owner_email: ownerEmail,
+          owner_avatar: ownerAvatar
         });
         if (boardErr) {
           console.error("Error creating board in database:", boardErr);
@@ -935,11 +1240,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       })();
     }
 
-    addActivity({
-      type: 'board_created',
-      message: `Created board '${name}'`,
-      boardName: name
-    });
     return {
       board: newBoard,
       columns: [
@@ -949,9 +1249,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       ],
       dbPromise
     };
-  }, [boards, columns, addActivity, isAuthenticated]);
+  }, [boards, columns, isAuthenticated, guardFriendView]);
 
   const deleteBoard = useCallback((id: string) => {
+    if (guardFriendView()) return;
     setBoards(prev => prev.filter(b => b.id !== id));
     setColumns(prev => prev.filter(c => c.boardId !== id));
     setTasks(prev => prev.filter(t => t.boardId !== id));
@@ -966,9 +1267,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           if (error) console.error("Error deleting board from database:", error);
         });
     }
-  }, [isAuthenticated]);
+  }, [isAuthenticated, guardFriendView]);
 
   const updateBoard = useCallback((id: string, updates: Partial<Board>) => {
+    if (guardFriendView()) return;
     setBoards(prev => prev.map(b => b.id === id ? { ...b, ...updates, lastModified: getLocalDateString() } : b));
     const userId = auth.currentUser?.uid;
     if (userId && isAuthenticated) {
@@ -985,9 +1287,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           if (error) console.error("Error updating board in database:", error);
         });
     }
-  }, [isAuthenticated]);
+  }, [isAuthenticated, guardFriendView]);
 
   const createTask = useCallback((boardId: string, columnId: string, title: string, initialDetails?: Partial<Task>): Task => {
+    if (guardFriendView()) return {} as Task;
     const board = boards.find(b => b.id === boardId);
     const id = `t${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
     const newTask: Task = {
@@ -1025,24 +1328,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       });
     }
 
-    addActivity({
-      type: 'goal_created',
-      message: `Created task '${title}'`,
-      boardName: board?.name ?? "",
-      goalTitle: title
-    });
     return newTask;
-  }, [boards, addActivity, isAuthenticated]);
+  }, [isAuthenticated, guardFriendView]);
 
   const updateTask = useCallback((id: string, updates: Partial<Task>) => {
+    if (guardFriendView()) return;
     setTasks(prev => prev.map(t => {
       if (t.id === id) {
-        addActivity({
-          type: 'goal_edited',
-          message: `Updated task '${updates.title || t.title}'`,
-          goalTitle: updates.title || t.title
-        });
-
         if (isAuthenticated) {
           supabase.from("tasks")
             .update({
@@ -1067,20 +1359,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       return t;
     }));
-  }, [addActivity, isAuthenticated]);
+  }, [isAuthenticated, guardFriendView]);
 
   const deleteTask = useCallback((id: string) => {
+    if (guardFriendView()) return;
     setTasks(prev => {
       const task = prev.find(t => t.id === id);
-      const board = boards.find(b => b.id === task?.boardId);
       if (task) {
-        addActivity({
-          type: 'goal_deleted',
-          message: `Deleted task '${task.title}'`,
-          boardName: board?.name ?? "",
-          goalTitle: task.title
-        });
-
         if (isAuthenticated) {
           supabase.from("tasks")
             .delete()
@@ -1092,21 +1377,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       return prev.filter(t => t.id !== id);
     });
-  }, [boards, addActivity, isAuthenticated]);
+  }, [isAuthenticated, guardFriendView]);
 
   const moveTask = useCallback((taskId: string, toColumnId: string) => {
+    if (guardFriendView()) return;
     setTasks(prev => {
       const task = prev.find(t => t.id === taskId);
       const toCol = columns.find(c => c.id === toColumnId);
-      const board = boards.find(b => b.id === task?.boardId);
       if (task && toCol) {
-        addActivity({
-          type: 'goal_moved',
-          message: `Moved '${task.title}' to ${toCol.title}`,
-          boardName: board?.name ?? "",
-          goalTitle: task.title
-        });
-
         if (isAuthenticated) {
           supabase.from("tasks")
             .update({ column_id: toColumnId })
@@ -1118,9 +1396,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       return prev.map(t => t.id === taskId ? { ...t, columnId: toColumnId } : t);
     });
-  }, [columns, boards, addActivity, isAuthenticated]);
+  }, [columns, isAuthenticated, guardFriendView]);
 
   const addColumn = useCallback((boardId: string, title: string) => {
+    if (guardFriendView()) return;
     const id = `c${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
     const newCol = { id, title, boardId };
     setColumns(prev => [...prev, newCol]);
@@ -1135,9 +1414,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       });
     }
     return newCol;
-  }, [isAuthenticated]);
+  }, [isAuthenticated, guardFriendView]);
 
   const updateColumn = useCallback((id: string, title: string) => {
+    if (guardFriendView()) return;
     setColumns(prev => prev.map(c => c.id === id ? { ...c, title } : c));
     if (isAuthenticated) {
       supabase.from("columns")
@@ -1147,9 +1427,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           if (error) console.error("Error updating database column:", error);
         });
     }
-  }, [isAuthenticated]);
+  }, [isAuthenticated, guardFriendView]);
 
   const deleteColumn = useCallback((id: string) => {
+    if (guardFriendView()) return;
     setColumns(prev => prev.filter(c => c.id !== id));
     setTasks(prev => prev.filter(t => t.columnId !== id));
     if (isAuthenticated) {
@@ -1160,13 +1441,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           if (error) console.error("Error deleting database column:", error);
         });
     }
-  }, [isAuthenticated]);
+  }, [isAuthenticated, guardFriendView]);
 
   // Goal Tracker Methods
   const addGoal = useCallback((goal: Omit<Goal, "id">) => {
+    if (guardFriendView()) return;
     const userId = auth.currentUser?.uid;
     const newId = `g${Date.now()}_${Math.random().toString(36).substr(2,9)}`;
-    const newGoal = { id: newId, ...goal };
+    const newGoal: Goal = { 
+      id: newId, 
+      ...goal,
+      currentValue: goal.currentValue ?? goal.startValue
+    };
 
     setGoals(prev => [newGoal, ...prev]);
 
@@ -1181,43 +1467,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         date: goal.date,
         notes: goal.notes,
         streak_id: goal.streakId,
-        status: goal.status
+        status: goal.status,
+        start_value: goal.startValue ?? null,
+        target_value: goal.targetValue ?? null,
+        current_value: goal.currentValue ?? goal.startValue ?? null,
+        unit: goal.unit || "",
+        precision: goal.precision ?? 1
       }).then(({ error }) => {
         if (error) console.error("Error saving goal in database:", error);
       });
     }
-
-    addActivity({
-      type: 'goal_created',
-      message: `Created task '${goal.title}'`,
-      goalTitle: goal.title
-    });
-  }, [addActivity, isAuthenticated]);
+  }, [isAuthenticated, guardFriendView]);
 
   const updateGoal = useCallback((id: string, updates: Partial<Goal>) => {
+    if (guardFriendView()) return;
     setGoals(prev => prev.map(g => {
       if (g.id === id) {
-        if (updates.completed !== undefined && updates.completed !== g.completed) {
-          addActivity({
-            type: 'goal_completed',
-            message: updates.completed ? `Completed '${g.title}'` : `Reopened '${g.title}'`,
-            goalTitle: g.title
-          });
-        } else if (updates.status !== undefined && updates.status !== g.status) {
-          const stageName = customConfig.boardStages.find(s => s.id === updates.status)?.name || updates.status;
-          addActivity({
-            type: 'goal_moved',
-            message: `Moved '${g.title}' to ${stageName}`,
-            goalTitle: g.title
-          });
-        } else if (updates.title !== undefined && updates.title !== g.title) {
-          addActivity({
-            type: 'goal_edited',
-            message: `Updated '${updates.title}'`,
-            goalTitle: updates.title
-          });
-        }
-
         if (isAuthenticated) {
           supabase.from("goals").update({
             title: updates.title,
@@ -1227,7 +1492,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             date: updates.date,
             notes: updates.notes,
             streak_id: updates.streakId,
-            status: updates.status
+            status: updates.status,
+            start_value: updates.startValue !== undefined ? updates.startValue : g.startValue,
+            target_value: updates.targetValue !== undefined ? updates.targetValue : g.targetValue,
+            current_value: updates.currentValue !== undefined ? updates.currentValue : g.currentValue,
+            unit: updates.unit !== undefined ? updates.unit : g.unit,
+            precision: updates.precision !== undefined ? updates.precision : g.precision
           }).eq("id", id).then(({ error }) => {
             if (error) console.error("Error updating goal in database:", error);
           });
@@ -1237,18 +1507,44 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       return g;
     }));
-  }, [addActivity, customConfig.boardStages, isAuthenticated]);
+  }, [isAuthenticated, guardFriendView]);
+
+  const updateGoalProgress = useCallback((id: string, currentValue: number) => {
+    if (guardFriendView()) return;
+    setGoals(prev => prev.map(g => {
+      if (g.id !== id) return g;
+      const isTargetReached = g.targetValue !== undefined && currentValue >= g.targetValue;
+      const nextCompleted = isTargetReached;
+      const nextStatus = isTargetReached ? "done" : (g.status === "done" ? "todo" : g.status);
+      const updates = {
+        currentValue,
+        completed: nextCompleted,
+        status: nextStatus
+      };
+
+      if (isAuthenticated) {
+        supabase
+          .from("goals")
+          .update({
+            current_value: currentValue,
+            completed: updates.completed,
+            status: updates.status
+          })
+          .eq("id", id)
+          .then(({ error }) => {
+            if (error) console.error("Error updating goal progress in database:", error);
+          });
+      }
+
+      return { ...g, ...updates };
+    }));
+  }, [isAuthenticated, guardFriendView]);
 
   const deleteGoal = useCallback((id: string) => {
+    if (guardFriendView()) return;
     setGoals(prev => {
       const g = prev.find(x => x.id === id);
       if (g) {
-        addActivity({
-          type: 'goal_deleted',
-          message: `Deleted '${g.title}'`,
-          goalTitle: g.title
-        });
-
         if (isAuthenticated) {
           supabase.from("goals").delete().eq("id", id).then(({ error }) => {
             if (error) console.error("Error deleting goal from database:", error);
@@ -1257,17 +1553,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       return prev.filter(x => x.id !== id);
     });
-  }, [addActivity, isAuthenticated]);
+  }, [isAuthenticated, guardFriendView]);
 
   const toggleGoal = useCallback((id: string) => {
+    if (guardFriendView()) return;
     setGoals(prev => prev.map(g => {
       if (g.id === id) {
         const nextCompleted = !g.completed;
-        addActivity({
-          type: 'goal_completed',
-          message: nextCompleted ? `Completed '${g.title}'` : `Reopened '${g.title}'`,
-          goalTitle: g.title
-        });
 
         if (isAuthenticated) {
           supabase.from("goals").update({
@@ -1282,9 +1574,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       return g;
     }));
-  }, [addActivity, isAuthenticated]);
+  }, [isAuthenticated, guardFriendView]);
 
   const carryForwardGoal = useCallback((id: string) => {
+    if (guardFriendView()) return;
     const userId = auth.currentUser?.uid;
     setGoals(prev => {
       const goal = prev.find(g => g.id === id);
@@ -1316,31 +1609,43 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           });
         }
 
-        addActivity({
-          type: 'carried_forward',
-          message: `Carried forward '${goal.title}'`,
-          goalTitle: goal.title
-        });
         return updated;
       }
       return prev;
     });
-  }, [addActivity, isAuthenticated]);
+  }, [isAuthenticated, guardFriendView]);
 
   const addTemplate = useCallback((
     name: string,
     description: string,
-    items: { title: string; category: string; priority: string; notes: string }[]
+    items: { 
+      title: string; 
+      category: string; 
+      priority: string; 
+      notes: string;
+      startValue?: number;
+      targetValue?: number;
+      currentValue?: number;
+      unit?: string;
+      precision?: number;
+    }[],
+    dueDate?: string
   ) => {
-    const userId = auth.currentUser?.uid;
+    const userId = uid || auth.currentUser?.uid;
     const templateId = `gt${Date.now()}`;
+    const shareCode = `tpl_${Math.random().toString(36).substring(2, 10)}`;
     const newItems: GoalTemplateItem[] = items.map((item, index) => ({
       id: `gti${Date.now()}-${index}`,
       template_id: templateId,
       title: item.title,
       category: item.category,
       priority: item.priority,
-      notes: item.notes
+      notes: item.notes,
+      startValue: item.startValue,
+      targetValue: item.targetValue,
+      currentValue: item.currentValue ?? item.startValue,
+      unit: item.unit || "",
+      precision: item.precision ?? 1
     }));
 
     const newTemplate: GoalTemplate = {
@@ -1348,92 +1653,256 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       user_id: userId,
       name,
       description,
+      dueDate: dueDate || "",
+      shareCode,
       items: newItems
     };
 
-    setTemplates(prev => [newTemplate, ...prev]);
+    // Remove templateId from deleted list if present
+    const currentDeleted: string[] = safeParse("gt_deleted_templates", []);
+    if (currentDeleted.includes(templateId)) {
+      localStorage.setItem("gt_deleted_templates", JSON.stringify(currentDeleted.filter(id => id !== templateId)));
+    }
+
+    setTemplates(prev => [newTemplate, ...prev.filter(t => t.id !== templateId)]);
+    setRawTemplates(prev => [newTemplate, ...prev.filter(t => t.id !== templateId)]);
+
+    // Immediately persist to localStorage
+    const currentCached = safeParse("gt_templates", initialTemplates);
+    localStorage.setItem("gt_templates", JSON.stringify([newTemplate, ...currentCached.filter((x: any) => x.id !== templateId)]));
 
     if (userId && isAuthenticated) {
-      supabase.from("goal_templates").insert({
-        id: templateId,
-        user_id: userId,
-        name,
-        description
-      }).then(({ error }) => {
-        if (error) {
-          console.error("Error inserting template into database:", error);
-          return;
+      (async () => {
+        try {
+          let inserted = false;
+          // Tier 1: Full payload with items JSONB and due_date
+          const { error: err1 } = await supabase.from("goal_templates").insert({
+            id: templateId,
+            user_id: userId,
+            name,
+            description,
+            due_date: dueDate || "",
+            share_code: shareCode,
+            items: newItems
+          });
+
+          if (!err1) {
+            inserted = true;
+          } else {
+            console.warn("Retrying goal_templates insert without items jsonb:", err1);
+            // Tier 2: Without items jsonb
+            const { error: err2 } = await supabase.from("goal_templates").insert({
+              id: templateId,
+              user_id: userId,
+              name,
+              description,
+              due_date: dueDate || "",
+              share_code: shareCode
+            });
+            if (!err2) {
+              inserted = true;
+            } else {
+              console.warn("Retrying goal_templates insert with base fields:", err2);
+              // Tier 3: Base fields only
+              const { error: err3 } = await supabase.from("goal_templates").insert({
+                id: templateId,
+                user_id: userId,
+                name,
+                description
+              });
+              if (!err3) inserted = true;
+              else console.error("Error inserting template into database:", err3);
+            }
+          }
+
+          if (inserted) {
+            const dbItems = newItems.map(item => ({
+              id: item.id,
+              template_id: item.template_id,
+              title: item.title,
+              category: item.category,
+              priority: item.priority,
+              notes: item.notes,
+              start_value: item.startValue ?? null,
+              target_value: item.targetValue ?? null,
+              current_value: item.currentValue ?? item.startValue ?? null,
+              unit: item.unit || "",
+              precision: item.precision ?? 1
+            }));
+
+            const { error: itemsError } = await supabase.from("goal_template_items").insert(dbItems);
+            if (itemsError) {
+              console.warn("Note: goal_template_items table insert with metrics failed, retrying base:", itemsError);
+              const baseItems = newItems.map(item => ({
+                id: item.id,
+                template_id: item.template_id,
+                title: item.title,
+                category: item.category,
+                priority: item.priority,
+                notes: item.notes
+              }));
+              await supabase.from("goal_template_items").insert(baseItems);
+            }
+          }
+        } catch (e) {
+          console.error("Failed to sync new template to Supabase:", e);
         }
-
-        const dbItems = newItems.map(item => ({
-          id: item.id,
-          template_id: item.template_id,
-          title: item.title,
-          category: item.category,
-          priority: item.priority,
-          notes: item.notes
-        }));
-
-        supabase.from("goal_template_items").insert(dbItems).then(({ error: itemsError }) => {
-          if (itemsError) console.error("Error inserting template items:", itemsError);
-        });
-      });
+      })();
     }
-  }, [isAuthenticated]);
+  }, [uid, isAuthenticated, setRawTemplates]);
 
   const updateTemplate = useCallback((
     id: string,
     name: string,
     description: string,
-    items: { title: string; category: string; priority: string; notes: string }[]
+    items: { 
+      title: string; 
+      category: string; 
+      priority: string; 
+      notes: string;
+      startValue?: number;
+      targetValue?: number;
+      currentValue?: number;
+      unit?: string;
+      precision?: number;
+    }[],
+    dueDate?: string
   ) => {
-    const userId = auth.currentUser?.uid;
+    const userId = uid || auth.currentUser?.uid;
     const newItems: GoalTemplateItem[] = items.map((item, index) => ({
-      id: `gti${Date.now()}-${index}`,
+      id: (item as any).id || `gti${Date.now()}-${index}`,
       template_id: id,
       title: item.title,
       category: item.category,
       priority: item.priority,
-      notes: item.notes
+      notes: item.notes,
+      startValue: item.startValue,
+      targetValue: item.targetValue,
+      currentValue: item.currentValue ?? item.startValue,
+      unit: item.unit || "",
+      precision: item.precision ?? 1
     }));
 
-    setTemplates(prev => prev.map(t => t.id === id ? { ...t, name, description, items: newItems } : t));
+    const updateFn = (t: GoalTemplate) => t.id === id ? { 
+      ...t, 
+      name, 
+      description, 
+      dueDate: dueDate !== undefined ? dueDate : t.dueDate,
+      items: newItems 
+    } : t;
+
+    setTemplates(prev => prev.map(updateFn));
+    setRawTemplates(prev => prev.map(updateFn));
+
+    const currentCached = safeParse("gt_templates", initialTemplates);
+    localStorage.setItem("gt_templates", JSON.stringify(currentCached.map(updateFn)));
 
     if (userId && isAuthenticated) {
-      supabase.from("goal_templates").update({
-        name,
-        description
-      }).eq("id", id).then(({ error }) => {
-        if (error) {
-          console.error("Error updating template container:", error);
-          return;
-        }
+      (async () => {
+        try {
+          const updatePayload: any = { name, description, items: newItems };
+          if (dueDate !== undefined) updatePayload.due_date = dueDate;
 
-        supabase.from("goal_template_items").delete().eq("template_id", id).then(({ error: deleteError }) => {
-          if (deleteError) {
-            console.error("Error deleting old template items:", deleteError);
-            return;
+          const { error: err1 } = await supabase.from("goal_templates").update(updatePayload).eq("id", id);
+          if (err1) {
+            console.warn("Retrying goal_templates update without items jsonb:", err1);
+            const fallbackPayload: any = { name, description };
+            if (dueDate !== undefined) fallbackPayload.due_date = dueDate;
+            await supabase.from("goal_templates").update(fallbackPayload).eq("id", id);
           }
 
-          const dbItems = newItems.map(item => ({
-            id: item.id,
-            template_id: item.template_id,
-            title: item.title,
-            category: item.category,
-            priority: item.priority,
-            notes: item.notes
-          }));
+          const { error: deleteError } = await supabase.from("goal_template_items").delete().eq("template_id", id);
+          if (!deleteError) {
+            const dbItems = newItems.map(item => ({
+              id: item.id,
+              template_id: item.template_id,
+              title: item.title,
+              category: item.category,
+              priority: item.priority,
+              notes: item.notes,
+              start_value: item.startValue ?? null,
+              target_value: item.targetValue ?? null,
+              current_value: item.currentValue ?? item.startValue ?? null,
+              unit: item.unit || "",
+              precision: item.precision ?? 1
+            }));
 
-          supabase.from("goal_template_items").insert(dbItems).then(({ error: insertError }) => {
-            if (insertError) console.error("Error inserting updated template items:", insertError);
-          });
-        });
-      });
+            const { error: insertError } = await supabase.from("goal_template_items").insert(dbItems);
+            if (insertError) {
+              console.warn("Error inserting updated template items with metrics, retrying base:", insertError);
+              const baseItems = newItems.map(item => ({
+                id: item.id,
+                template_id: item.template_id,
+                title: item.title,
+                category: item.category,
+                priority: item.priority,
+                notes: item.notes
+              }));
+              await supabase.from("goal_template_items").insert(baseItems);
+            }
+          }
+        } catch (e) {
+          console.error("Failed to sync updated template to Supabase:", e);
+        }
+      })();
     }
-  }, [isAuthenticated]);
+  }, [uid, isAuthenticated, setRawTemplates]);
+
+  const updateTemplateItemProgress = useCallback((templateId: string, itemId: string, currentValue: number) => {
+    let updatedItems: GoalTemplateItem[] = [];
+    const updateFn = (t: GoalTemplate) => {
+      if (t.id !== templateId) return t;
+      const nextItems = (t.items || []).map(item => {
+        if (item.id !== itemId) return item;
+        return { ...item, currentValue };
+      });
+      updatedItems = nextItems;
+      return {
+        ...t,
+        items: nextItems
+      };
+    };
+
+    setTemplates(prev => prev.map(updateFn));
+    setRawTemplates(prev => prev.map(updateFn));
+
+    const currentCached = safeParse("gt_templates", initialTemplates);
+    localStorage.setItem("gt_templates", JSON.stringify(currentCached.map(updateFn)));
+
+    if (isAuthenticated) {
+      if (updatedItems.length > 0) {
+        supabase
+          .from("goal_templates")
+          .update({ items: updatedItems })
+          .eq("id", templateId)
+          .then(({ error }) => {
+            if (error) console.warn("Error updating items jsonb on goal_templates:", error);
+          });
+      }
+
+      supabase
+        .from("goal_template_items")
+        .update({ current_value: currentValue })
+        .eq("id", itemId)
+        .then(({ error }) => {
+          if (error) console.warn("Error updating template item progress:", error);
+        });
+    }
+  }, [isAuthenticated, setRawTemplates]);
 
   const deleteTemplate = useCallback((id: string) => {
     setTemplates(prev => prev.filter(t => t.id !== id));
+    setRawTemplates(prev => prev.filter(t => t.id !== id));
+
+    const currentCached = safeParse("gt_templates", initialTemplates);
+    localStorage.setItem("gt_templates", JSON.stringify(currentCached.filter((t: any) => t.id !== id)));
+
+    // Track deleted IDs in localStorage so stale server fetch never revives it
+    const deletedList: string[] = safeParse("gt_deleted_templates", []);
+    if (!deletedList.includes(id)) {
+      localStorage.setItem("gt_deleted_templates", JSON.stringify([...deletedList, id]));
+    }
+
     if (isAuthenticated) {
       supabase.from("goal_templates")
         .delete()
@@ -1442,7 +1911,1263 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           if (error) console.error("Error deleting database template:", error);
         });
     }
+  }, [isAuthenticated, setRawTemplates]);
+
+  // --- Team Collaboration & Board Members ---
+  const [boardMembers, setBoardMembers] = useState<Record<string, BoardMember[]>>({});
+
+  const fetchBoardMembers = useCallback(async (boardId: string): Promise<BoardMember[]> => {
+    try {
+      const { data, error } = await supabase
+        .from("board_members")
+        .select(`
+          id,
+          board_id,
+          user_id,
+          email,
+          role,
+          status,
+          invited_by,
+          created_at,
+          profiles:user_id (name, email, avatar, avatar_url)
+        `)
+        .eq("board_id", boardId);
+
+      if (error) throw error;
+
+      const members: BoardMember[] = (data || []).map((m: any) => ({
+        id: m.id,
+        boardId: m.board_id,
+        userId: m.user_id,
+        email: m.email || m.profiles?.email,
+        role: m.role || "editor",
+        status: m.status || "accepted",
+        invitedBy: m.invited_by,
+        name: m.profiles?.name || m.email || "Collaborator",
+        avatar: m.profiles?.avatar || (m.profiles?.name ? m.profiles.name.substring(0, 2).toUpperCase() : "U"),
+        avatarUrl: m.profiles?.avatar_url || "",
+        createdAt: m.created_at
+      }));
+
+      setBoardMembers(prev => ({ ...prev, [boardId]: members }));
+
+      // Also ensure board owner name and email are fetched and cached
+      try {
+        const { data: boardData } = await supabase
+          .from("boards")
+          .select("user_id, owner_name, owner_email, owner_avatar")
+          .eq("id", boardId)
+          .maybeSingle();
+
+        if (boardData?.user_id) {
+          let name = boardData.owner_name;
+          let email = boardData.owner_email;
+          let avatar = boardData.owner_avatar;
+          
+          if (!name) {
+            const { data: ownerProf } = await supabase
+              .from("profiles")
+              .select("name, email, avatar")
+              .eq("id", boardData.user_id)
+              .maybeSingle();
+            if (ownerProf) {
+              name = ownerProf.name;
+              email = ownerProf.email;
+              avatar = ownerProf.avatar || (ownerProf.name ? ownerProf.name.slice(0, 2).toUpperCase() : "OW");
+            }
+          }
+
+          if (name) {
+            setBoards(prev => prev.map(b => b.id === boardId ? {
+              ...b,
+              ownerName: name,
+              ownerEmail: email,
+              ownerAvatar: avatar || b.ownerAvatar
+            } : b));
+          }
+        }
+      } catch (ownerErr) {
+        console.error("Error fetching board owner details:", ownerErr);
+      }
+
+      return members;
+    } catch (err) {
+      console.error("Failed to fetch board members:", err);
+      return [];
+    }
+  }, []);
+
+  const inviteMemberToBoard = useCallback(async (boardId: string, email: string, role: 'editor' | 'viewer' = 'editor') => {
+    const currentUserId = auth.currentUser?.uid;
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail) return;
+
+    try {
+      // Find matching profile by email if registered
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("id, name, email, avatar, avatar_url")
+        .eq("email", cleanEmail)
+        .maybeSingle();
+
+      const newMemberRecord = {
+        board_id: boardId,
+        user_id: profile?.id || null,
+        email: cleanEmail,
+        role,
+        status: "accepted",
+        invited_by: currentUserId
+      };
+
+      const { error } = await supabase
+        .from("board_members")
+        .upsert(newMemberRecord, { onConflict: "board_id,user_id" });
+
+      if (error) throw error;
+
+      toast.success(`Invited ${cleanEmail} as ${role}!`);
+      await fetchBoardMembers(boardId);
+    } catch (err: any) {
+      console.error("Error inviting member:", err);
+      toast.error("Failed to invite member: " + (err.message || err));
+    }
+  }, [fetchBoardMembers]);
+
+  const removeMemberFromBoard = useCallback(async (boardId: string, memberId: string) => {
+    try {
+      const { error } = await supabase
+        .from("board_members")
+        .delete()
+        .eq("id", memberId);
+
+      if (error) throw error;
+
+      setBoardMembers(prev => ({
+        ...prev,
+        [boardId]: (prev[boardId] || []).filter(m => m.id !== memberId)
+      }));
+      toast.success("Collaborator removed");
+    } catch (err: any) {
+      toast.error("Failed to remove member: " + (err.message || err));
+    }
+  }, []);
+
+  const getBoardInviteLink = useCallback((boardId: string) => {
+    const board = boards.find(b => b.id === boardId);
+    const code = board?.inviteCode || `inv_${boardId}`;
+    return `${window.location.origin}/join/${code}`;
+  }, [boards]);
+
+  const updateBoardInviteRole = useCallback(async (boardId: string, role: 'editor' | 'viewer') => {
+    setBoards(prev => prev.map(b => b.id === boardId ? { ...b, inviteRole: role } : b));
+    if (isAuthenticated) {
+      await supabase.from("boards").update({ invite_role: role }).eq("id", boardId);
+    }
+    toast.success(`Default invite role changed to ${role}`);
   }, [isAuthenticated]);
+
+  const joinBoardByInviteCode = useCallback(async (inviteCode: string) => {
+    const currentUserId = auth.currentUser?.uid;
+    const currentUserEmail = auth.currentUser?.email;
+
+    if (!currentUserId) {
+      return { success: false, error: "Please log in to join this board" };
+    }
+
+    try {
+      // 1. Try secure RPC function first
+      const { data: rpcRes, error: rpcErr } = await supabase.rpc("join_board_by_invite", {
+        invite_code_param: inviteCode,
+        member_user_id: currentUserId,
+        member_email: currentUserEmail || ""
+      });
+
+      if (!rpcErr && rpcRes) {
+        if (rpcRes.success) {
+          toast.success(`Joined board successfully!`);
+          return { success: true, boardId: rpcRes.board_id };
+        } else {
+          return { success: false, error: rpcRes.error || "Failed to join board" };
+        }
+      }
+
+      // Fallback
+      const { data: board, error: boardError } = await supabase
+        .from("boards")
+        .select("id, name, user_id, invite_role")
+        .eq("invite_code", inviteCode)
+        .maybeSingle();
+
+      if (boardError || !board) {
+        return { success: false, error: "Invalid or expired invite link" };
+      }
+
+      if (board.user_id === currentUserId) {
+        return { success: true, boardId: board.id };
+      }
+
+      const role = board.invite_role || "editor";
+
+      const { error: joinError } = await supabase
+        .from("board_members")
+        .upsert({
+          board_id: board.id,
+          user_id: currentUserId,
+          email: currentUserEmail || "",
+          role: role,
+          status: "accepted",
+          invited_by: board.user_id
+        }, { onConflict: "board_id,user_id" });
+
+      if (joinError) throw joinError;
+
+      toast.success(`Joined "${board.name}" as ${role}!`);
+      return { success: true, boardId: board.id };
+    } catch (err: any) {
+      console.error("Join board error:", err);
+      return { success: false, error: err.message || "Failed to join board" };
+    }
+  }, []);
+
+  const getBoardRole = useCallback((boardId: string): 'owner' | 'editor' | 'viewer' => {
+    const currentUserId = auth.currentUser?.uid;
+    if (!currentUserId) return 'owner'; // In guest mode, full access
+
+    const board = boards.find(b => b.id === boardId);
+    if (!board) return 'editor';
+
+    if (board.userId === currentUserId || !board.userId) return 'owner';
+
+    const members = boardMembers[boardId] || [];
+    const currentMember = members.find(m => m.userId === currentUserId);
+    if (currentMember) return currentMember.role;
+
+    return 'editor';
+  }, [boards, boardMembers]);
+
+  const getBoardPublicShareLink = useCallback((boardId: string) => {
+    const board = boards.find(b => b.id === boardId);
+    const code = board?.publicShareCode || `view_${boardId}`;
+    return `${window.location.origin}/board/view/${code}`;
+  }, [boards]);
+
+  const toggleBoardPublicView = useCallback(async (boardId: string, enabled: boolean) => {
+    const board = boards.find(b => b.id === boardId);
+    if (!board) return { success: false };
+
+    const shareCode = board.publicShareCode || `view_${Math.random().toString(36).substring(2, 10)}`;
+
+    setBoards(prev => prev.map(b => b.id === boardId ? {
+      ...b,
+      publicViewEnabled: enabled,
+      publicShareCode: shareCode
+    } : b));
+
+    if (isAuthenticated) {
+      const { error } = await supabase
+        .from("boards")
+        .update({
+          public_view_enabled: enabled,
+          public_share_code: shareCode
+        })
+        .eq("id", boardId);
+
+      if (error) {
+        console.error("Error updating board public view:", error);
+        toast.error("Failed to update public view settings");
+        return { success: false };
+      }
+    }
+
+    const shareLink = `${window.location.origin}/board/view/${shareCode}`;
+    if (enabled) {
+      toast.success("Read-only public sharing enabled! Anyone with link can view without collaboration.");
+    } else {
+      toast.info("Read-only public sharing disabled. Board is now private.");
+    }
+
+    return { success: true, shareLink };
+  }, [boards, isAuthenticated]);
+
+  const getPublicBoardView = useCallback(async (shareCode: string): Promise<{ board: Board; columns: Column[]; tasks: Task[] } | null> => {
+    try {
+      // 1. Try secure RPC first
+      const { data: rpcData, error: rpcErr } = await supabase.rpc("get_public_board_view", {
+        share_code_param: shareCode
+      });
+
+      if (!rpcErr && rpcData) {
+        const b = rpcData.board;
+        return {
+          board: {
+            id: b.id,
+            name: b.name,
+            description: b.description || "",
+            color: b.color || "#6366f1",
+            lastModified: b.created_at || new Date().toISOString(),
+            ownerName: b.ownerName,
+            ownerAvatar: b.ownerAvatar,
+            publicViewEnabled: b.publicViewEnabled,
+            publicShareCode: shareCode
+          },
+          columns: (rpcData.columns || []).map((c: any) => ({
+            id: c.id,
+            title: c.title,
+            boardId: c.board_id
+          })),
+          tasks: (rpcData.tasks || []).map((t: any) => ({
+            id: t.id,
+            boardId: t.board_id,
+            columnId: t.column_id,
+            title: t.title,
+            description: t.description || "",
+            priority: t.priority || "medium",
+            dueDate: t.due_date || "",
+            assignees: t.assignees || [],
+            labels: t.labels || [],
+            subtasks: t.subtasks || [],
+            comments: t.comments || 0,
+            attachments: t.attachments || 0,
+            createdAt: t.created_at || new Date().toISOString()
+          }))
+        };
+      }
+
+      // 2. Fallback: check if board is already in local state
+      const localBoard = boards.find(b => b.publicShareCode === shareCode || b.id === shareCode);
+      if (localBoard) {
+        const bCols = columns.filter(c => c.boardId === localBoard.id);
+        const bTasks = tasks.filter(t => t.boardId === localBoard.id);
+        return {
+          board: localBoard,
+          columns: bCols,
+          tasks: bTasks
+        };
+      }
+
+      // 3. Direct Supabase query fallback
+      const { data: bData, error: bErr } = await supabase
+        .from("boards")
+        .select("*")
+        .eq("public_share_code", shareCode)
+        .eq("public_view_enabled", true)
+        .maybeSingle();
+
+      if (bErr || !bData) return null;
+
+      const { data: cData } = await supabase.from("columns").select("*").eq("board_id", bData.id);
+      const { data: tData } = await supabase.from("tasks").select("*").eq("board_id", bData.id);
+
+      return {
+        board: {
+          id: bData.id,
+          name: bData.name,
+          description: bData.description || "",
+          color: bData.color || "#6366f1",
+          lastModified: bData.last_modified,
+          ownerName: bData.owner_name,
+          ownerAvatar: bData.owner_avatar,
+          publicViewEnabled: true,
+          publicShareCode: shareCode
+        },
+        columns: (cData || []).map((c: any) => ({
+          id: c.id,
+          title: c.title,
+          boardId: c.board_id
+        })),
+        tasks: (tData || []).map((t: any) => ({
+          id: t.id,
+          boardId: t.board_id,
+          columnId: t.column_id,
+          title: t.title,
+          description: t.description || "",
+          priority: t.priority || "medium",
+          dueDate: t.due_date || "",
+          assignees: t.assignees || [],
+          labels: t.labels || [],
+          subtasks: t.subtasks || [],
+          comments: t.comments || 0,
+          attachments: t.attachments || 0,
+          createdAt: t.created_at
+        }))
+      };
+    } catch (e) {
+      console.error("Failed to load public board view:", e);
+      return null;
+    }
+  }, [boards, columns, tasks]);
+
+
+
+  const refreshDashboardShares = useCallback(async () => {
+    const currentUid = uid || auth.currentUser?.uid || localStorage.getItem("hactiq_auth_uid");
+    const currentEmail = (userProfile?.email || auth.currentUser?.email || localStorage.getItem("hactiq_auth_email") || "").toLowerCase().trim();
+
+    // 1. Fetch shares created by me (who can view my dashboard)
+    if (currentUid && (isAuthenticated || !!localStorage.getItem("hactiq_auth_uid"))) {
+      try {
+        const { data: myShares, error: myErr } = await supabase
+          .from("dashboard_shares")
+          .select("*")
+          .eq("owner_id", currentUid);
+
+        if (!myErr && myShares) {
+          const mapped: DashboardShare[] = myShares.map((d: any) => ({
+            id: d.id,
+            ownerId: d.owner_id,
+            ownerEmail: d.owner_email,
+            ownerName: d.owner_name,
+            ownerAvatar: d.owner_avatar,
+            sharedWithEmail: d.shared_with_email,
+            createdAt: d.created_at
+          }));
+
+          // Recover/sync any shares previously cached locally that may not have reached the DB due to past errors
+          const locallyCached = safeParse<DashboardShare[]>("gt_my_dashboard_shares", []);
+          const unpersisted = locallyCached.filter(
+            loc => (loc.ownerId === currentUid || loc.ownerId === "local-user") &&
+              !mapped.some(m => m.id === loc.id || m.sharedWithEmail.toLowerCase() === loc.sharedWithEmail.toLowerCase())
+          );
+
+          if (unpersisted.length > 0) {
+            console.log(`[DashboardShare] Syncing ${unpersisted.length} unpersisted shares to database...`);
+            for (const share of unpersisted) {
+              await supabase.from("dashboard_shares").upsert({
+                id: share.id,
+                owner_id: currentUid,
+                owner_email: share.ownerEmail,
+                owner_name: share.ownerName,
+                owner_avatar: share.ownerAvatar || "",
+                shared_with_email: share.sharedWithEmail,
+                created_at: share.createdAt
+              }, { onConflict: "id" });
+            }
+            mapped.push(...unpersisted.map(s => ({ ...s, ownerId: currentUid })));
+          }
+
+          setMySharedDashboards(mapped);
+          localStorage.setItem("gt_my_dashboard_shares", JSON.stringify(mapped));
+        } else if (myErr) {
+          console.warn("Notice: could not query my dashboard_shares:", myErr);
+        }
+      } catch (err) {
+        console.warn("Notice: could not query my dashboard_shares:", err);
+      }
+    }
+
+    // 2. Fetch dashboards shared with me
+    if (currentEmail && (isAuthenticated || !!localStorage.getItem("hactiq_auth_uid"))) {
+      try {
+        const { data: sharedToMe, error: toMeErr } = await supabase
+          .from("dashboard_shares")
+          .select("*")
+          .ilike("shared_with_email", currentEmail);
+
+        if (!toMeErr && sharedToMe) {
+          const mappedToMe: DashboardShare[] = sharedToMe.map((d: any) => ({
+            id: d.id,
+            ownerId: d.owner_id,
+            ownerEmail: d.owner_email,
+            ownerName: d.owner_name,
+            ownerAvatar: d.owner_avatar,
+            sharedWithEmail: d.shared_with_email,
+            createdAt: d.created_at
+          }));
+          setSharedWithMeDashboards(mappedToMe);
+          localStorage.setItem("gt_shared_with_me_dashboards", JSON.stringify(mappedToMe));
+        } else if (toMeErr) {
+          console.warn("Notice: could not query shared_with_me:", toMeErr);
+        }
+      } catch (err) {
+        console.warn("Notice: could not query shared_with_me:", err);
+      }
+    }
+  }, [uid, isAuthenticated, userProfile?.email]);
+
+  // Realtime updates for dashboard_shares
+  useEffect(() => {
+    refreshDashboardShares();
+
+    const activeUid = uid || localStorage.getItem("hactiq_auth_uid");
+    if (!activeUid) return;
+
+    const channel = supabase
+      .channel("rt-dashboard-shares")
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "dashboard_shares"
+        },
+        () => {
+          refreshDashboardShares();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [uid, isAuthenticated, refreshDashboardShares]);
+
+  const shareDashboardWithEmail = useCallback(async (email: string): Promise<{ success: boolean; message: string }> => {
+    const trimmedEmail = email.trim().toLowerCase();
+    const currentEmail = (userProfile?.email || auth.currentUser?.email || localStorage.getItem("hactiq_auth_email") || "").toLowerCase().trim();
+    const currentUid = uid || auth.currentUser?.uid || localStorage.getItem("hactiq_auth_uid");
+    const currentName = userProfile?.name || auth.currentUser?.displayName || "Hactiq User";
+    const currentAvatar = userProfile?.avatar || (currentName ? currentName.substring(0, 2).toUpperCase() : "U");
+
+    if (!trimmedEmail) {
+      return { success: false, message: "Please enter a valid email address." };
+    }
+
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(trimmedEmail)) {
+      return { success: false, message: "Invalid email format. Please enter a valid Gmail / email address." };
+    }
+
+    if (currentEmail && trimmedEmail === currentEmail) {
+      return { success: false, message: "You cannot share your dashboard with your own email address." };
+    }
+
+    if (mySharedDashboards.some(s => s.sharedWithEmail.toLowerCase() === trimmedEmail)) {
+      return { success: false, message: `Access has already been granted to ${trimmedEmail}.` };
+    }
+
+    const newShare: DashboardShare = {
+      id: `dsh_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`,
+      ownerId: currentUid || "local-user",
+      ownerEmail: currentEmail || "user@gmail.com",
+      ownerName: currentName,
+      ownerAvatar: currentAvatar,
+      ownerAvatarUrl: userProfile?.avatarUrl || "",
+      sharedWithEmail: trimmedEmail,
+      createdAt: new Date().toISOString()
+    };
+
+    setMySharedDashboards(prev => [newShare, ...prev]);
+    const currentCached = safeParse<DashboardShare[]>("gt_my_dashboard_shares", []);
+    localStorage.setItem("gt_my_dashboard_shares", JSON.stringify([newShare, ...currentCached.filter(s => s.id !== newShare.id)]));
+
+    if (currentUid && (isAuthenticated || !!localStorage.getItem("hactiq_auth_uid"))) {
+      try {
+        const { error } = await supabase.from("dashboard_shares").upsert({
+          id: newShare.id,
+          owner_id: currentUid,
+          owner_email: newShare.ownerEmail,
+          owner_name: newShare.ownerName,
+          owner_avatar: newShare.ownerAvatar || "",
+          shared_with_email: newShare.sharedWithEmail,
+          created_at: newShare.createdAt
+        }, { onConflict: "id" });
+        if (error) {
+          console.warn("Notice: could not save share to Supabase dashboard_shares table:", error);
+          return { success: false, message: `Access saved locally, but database sync failed: ${error.message}` };
+        }
+      } catch (err: any) {
+        console.warn("Failed to insert into dashboard_shares table:", err);
+        return { success: false, message: `Failed to grant access: ${err?.message || err}` };
+      }
+    }
+
+    return { success: true, message: `Access granted! ${trimmedEmail} can now view your dashboard.` };
+  }, [uid, isAuthenticated, userProfile, mySharedDashboards]);
+
+  const revokeDashboardShare = useCallback(async (shareId: string): Promise<void> => {
+    setMySharedDashboards(prev => prev.filter(s => s.id !== shareId));
+    const currentCached = safeParse<DashboardShare[]>("gt_my_dashboard_shares", []);
+    localStorage.setItem("gt_my_dashboard_shares", JSON.stringify(currentCached.filter(s => s.id !== shareId)));
+
+    if (isAuthenticated || !!localStorage.getItem("hactiq_auth_uid")) {
+      try {
+        await supabase.from("dashboard_shares").delete().eq("id", shareId);
+      } catch (err) {
+        console.warn("Error deleting share from Supabase:", err);
+      }
+    }
+  }, [isAuthenticated]);
+
+  const switchToFriendDashboard = useCallback(async (share: DashboardShare) => {
+    setIsLoadingFriendDashboard(true);
+    setViewingFriendDashboard(share);
+    try {
+      localStorage.setItem("gt_viewing_friend_dashboard", JSON.stringify(share));
+    } catch {}
+
+    try {
+      // 1. Try single-bundle RPC for maximum performance and atomicity
+      try {
+        const { data: bundleData, error: rpcErr } = await supabase.rpc("get_friend_dashboard_bundle", {
+          owner_id_param: share.ownerId,
+          viewer_email_param: share.sharedWithEmail
+        });
+
+        if (!rpcErr && bundleData && bundleData.success) {
+          const bundlePayload: FriendDashboardData = {
+            ownerProfile: bundleData.ownerProfile || {
+              name: share.ownerName,
+              email: share.ownerEmail,
+              avatar: share.ownerAvatar || share.ownerName.slice(0, 2).toUpperCase(),
+              bio: "Hactiq User",
+              avatarUrl: ""
+            },
+            boards: bundleData.boards || [],
+            columns: (bundleData.columns || []).map((c: any) => ({
+              id: c.id,
+              boardId: c.boardId || c.board_id,
+              title: c.title
+            })),
+            tasks: (bundleData.tasks || []).map((t: any) => ({
+              id: t.id,
+              boardId: t.boardId || t.board_id,
+              columnId: t.columnId || t.column_id,
+              title: t.title,
+              description: t.description || "",
+              priority: t.priority || "medium",
+              dueDate: t.dueDate || t.due_date || "",
+              assignees: t.assignees || [],
+              labels: t.labels || [],
+              subtasks: t.subtasks || [],
+              comments: typeof t.comments === "number" ? t.comments : (Array.isArray(t.comments) ? t.comments.length : 0),
+              attachments: typeof t.attachments === "number" ? t.attachments : (Array.isArray(t.attachments) ? t.attachments.length : 0),
+              completed: t.completed || false
+            })),
+            goals: bundleData.goals || [],
+            streakGoals: bundleData.streakGoals || [],
+            checklists: bundleData.checklists || [],
+            dailyMetadata: bundleData.dailyMetadata || {}
+          };
+          setFriendDashboardData(bundlePayload);
+          try {
+            localStorage.setItem("gt_friend_dashboard_data", JSON.stringify(bundlePayload));
+          } catch {}
+          return;
+        }
+      } catch (rpcEx) {
+        console.warn("RPC bundle fetch notice, falling back to direct queries:", rpcEx);
+      }
+
+      // 2. Fallback: Direct table queries
+      let friendProfile: UserProfile = {
+        name: share.ownerName,
+        email: share.ownerEmail,
+        avatar: share.ownerAvatar || share.ownerName.slice(0, 2).toUpperCase(),
+        bio: "Hactiq User",
+        avatarUrl: ""
+      };
+
+      try {
+        const { data: pData } = await supabase.from("profiles").select("*").eq("id", share.ownerId).maybeSingle();
+        if (pData) {
+          friendProfile = {
+            name: pData.name || friendProfile.name,
+            email: pData.email || friendProfile.email,
+            avatar: pData.avatar || friendProfile.avatar,
+            bio: pData.bio || friendProfile.bio,
+            avatarUrl: pData.avatar_url || ""
+          };
+        }
+      } catch (e) {
+        console.warn("Friend profile fetch notice:", e);
+      }
+
+      let friendBoards: Board[] = [];
+      try {
+        const { data: bData } = await supabase.from("boards").select("*").eq("user_id", share.ownerId);
+        if (bData && bData.length > 0) {
+          friendBoards = bData.map((b: any) => ({
+            id: b.id,
+            name: b.name,
+            description: b.description || "",
+            color: b.color || "#6366f1",
+            lastModified: b.last_modified,
+            userId: b.user_id,
+            ownerName: b.owner_name || friendProfile.name,
+            ownerEmail: b.owner_email || friendProfile.email,
+            ownerAvatar: b.owner_avatar || friendProfile.avatar
+          }));
+        }
+      } catch (e) {
+        console.warn("Friend boards fetch notice:", e);
+      }
+
+      const boardIds = friendBoards.map(b => b.id);
+
+      let friendColumns: Column[] = [];
+      try {
+        if (boardIds.length > 0) {
+          const { data: cData } = await supabase.from("columns").select("*").in("board_id", boardIds);
+          if (cData && cData.length > 0) {
+            friendColumns = cData.map((c: any) => ({
+              id: c.id,
+              boardId: c.board_id || c.boardId,
+              title: c.title
+            }));
+          }
+        }
+      } catch (e) {
+        console.warn("Friend columns fetch notice:", e);
+      }
+
+      let friendTasks: Task[] = [];
+      try {
+        if (boardIds.length > 0) {
+          const { data: tData } = await supabase.from("tasks").select("*").in("board_id", boardIds);
+          if (tData && tData.length > 0) {
+            friendTasks = tData.map((t: any) => ({
+              id: t.id,
+              title: t.title,
+              description: t.description || "",
+              priority: t.priority || "medium",
+              dueDate: t.due_date || t.dueDate || "",
+              assignees: t.assignees || [],
+              labels: t.labels || [],
+              subtasks: t.subtasks || [],
+              comments: typeof t.comments === "number" ? t.comments : (Array.isArray(t.comments) ? t.comments.length : 0),
+              attachments: typeof t.attachments === "number" ? t.attachments : (Array.isArray(t.attachments) ? t.attachments.length : 0),
+              columnId: t.column_id || t.columnId,
+              boardId: t.board_id || t.boardId,
+              completed: t.completed || false
+            }));
+          }
+        }
+      } catch (e) {
+        console.warn("Friend tasks fetch notice:", e);
+      }
+
+      let friendGoals: Goal[] = [];
+      try {
+        const { data: gData } = await supabase.from("goals").select("*").eq("user_id", share.ownerId);
+        if (gData && gData.length > 0) {
+          friendGoals = gData.map((g: any) => ({
+            id: g.id,
+            title: g.title,
+            category: g.category || "Other",
+            priority: g.priority || "medium",
+            completed: g.completed,
+            date: g.date,
+            notes: g.notes || "",
+            streakId: g.streak_id,
+            status: g.status || "todo",
+            startValue: g.start_value != null ? Number(g.start_value) : undefined,
+            targetValue: g.target_value != null ? Number(g.target_value) : undefined,
+            currentValue: g.current_value != null ? Number(g.current_value) : undefined,
+            unit: g.unit || "",
+            precision: g.precision != null ? Number(g.precision) : 1
+          }));
+        }
+      } catch (e) {
+        console.warn("Friend goals fetch notice:", e);
+      }
+
+      let friendStreakGoals: StreakGoal[] = [];
+      try {
+        const { data: sgData } = await supabase.from("streak_goals").select("*").eq("user_id", share.ownerId);
+        if (sgData && sgData.length > 0) {
+          friendStreakGoals = sgData.map((sg: any) => ({
+            id: sg.id,
+            title: sg.title,
+            category: sg.category || "Other",
+            priority: sg.priority || "medium",
+            notes: sg.notes || "",
+            startDate: sg.start_date,
+            endDate: sg.end_date,
+            frequency: sg.frequency,
+            customDays: sg.custom_days || [],
+            active: sg.active,
+            createdAt: sg.created_at
+          }));
+        }
+      } catch (e) {
+        console.warn("Friend streak goals fetch notice:", e);
+      }
+
+      let friendChecklists: Checklist[] = [];
+      try {
+        const { data: cData } = await supabase.from("checklists").select("*").eq("user_id", share.ownerId);
+        if (cData && cData.length > 0) {
+          friendChecklists = cData.map((c: any) => ({
+            id: c.id,
+            title: c.title,
+            dueDate: c.due_date,
+            assignee: c.assignee || "",
+            items: c.items || [],
+            createdAt: c.created_at
+          }));
+        }
+      } catch (e) {
+        console.warn("Friend checklists fetch notice:", e);
+      }
+
+      const fallbackData: FriendDashboardData = {
+        ownerProfile: friendProfile,
+        boards: friendBoards,
+        columns: friendColumns,
+        tasks: friendTasks,
+        goals: friendGoals,
+        streakGoals: friendStreakGoals,
+        checklists: friendChecklists,
+        dailyMetadata: {}
+      };
+      setFriendDashboardData(fallbackData);
+      try {
+        localStorage.setItem("gt_friend_dashboard_data", JSON.stringify(fallbackData));
+      } catch {}
+    } finally {
+      setIsLoadingFriendDashboard(false);
+    }
+  }, []);
+
+  const switchToPersonalDashboard = useCallback(() => {
+    setViewingFriendDashboard(null);
+    setFriendDashboardData(null);
+    try {
+      localStorage.removeItem("gt_viewing_friend_dashboard");
+      localStorage.removeItem("gt_friend_dashboard_data");
+    } catch {}
+    toast.success("Switched back to your personal dashboard");
+  }, []);
+
+  const fetchFriendBoardDetails = useCallback(async (boardId: string): Promise<{ board: Board; columns: Column[]; tasks: Task[] } | null> => {
+    try {
+      // 1. Try single-board RPC first
+      try {
+        const { data: rpcRes, error: rpcErr } = await supabase.rpc("get_friend_board_view", {
+          board_id_param: boardId
+        });
+        if (!rpcErr && rpcRes && rpcRes.board) {
+          const b = rpcRes.board;
+          const loadedBoard: Board = {
+            id: b.id,
+            name: b.name,
+            description: b.description || "",
+            color: b.color || "#6366f1",
+            lastModified: b.lastModified || b.last_modified || new Date().toISOString(),
+            userId: b.userId || b.user_id,
+            ownerName: b.ownerName || b.owner_name,
+            ownerEmail: b.ownerEmail || b.owner_email,
+            ownerAvatar: b.ownerAvatar || b.owner_avatar
+          };
+          const cols: Column[] = (rpcRes.columns || []).map((c: any) => ({
+            id: c.id,
+            title: c.title,
+            boardId: c.boardId || c.board_id
+          }));
+          const tsks: Task[] = (rpcRes.tasks || []).map((t: any) => ({
+            id: t.id,
+            boardId: t.boardId || t.board_id,
+            columnId: t.columnId || t.column_id,
+            title: t.title,
+            description: t.description || "",
+            priority: t.priority || "medium",
+            dueDate: t.dueDate || t.due_date || "",
+            assignees: t.assignees || [],
+            labels: t.labels || [],
+            subtasks: t.subtasks || [],
+            comments: typeof t.comments === "number" ? t.comments : (Array.isArray(t.comments) ? t.comments.length : 0),
+            attachments: typeof t.attachments === "number" ? t.attachments : (Array.isArray(t.attachments) ? t.attachments.length : 0),
+            completed: t.completed || false
+          }));
+
+          // Integrate into friendDashboardData
+          setFriendDashboardData(prev => {
+            if (!prev) return prev;
+            const updatedBoards = prev.boards.some(x => x.id === loadedBoard.id) ? prev.boards : [...prev.boards, loadedBoard];
+            const updatedCols = Array.from(new Map([...prev.columns, ...cols].map(c => [c.id, c])).values());
+            const updatedTasks = Array.from(new Map([...prev.tasks, ...tsks].map(t => [t.id, t])).values());
+            return {
+              ...prev,
+              boards: updatedBoards,
+              columns: updatedCols,
+              tasks: updatedTasks
+            };
+          });
+
+          return { board: loadedBoard, columns: cols, tasks: tsks };
+        }
+      } catch (e) {
+        console.warn("RPC get_friend_board_view notice, trying direct queries:", e);
+      }
+
+      // 2. Direct query fallback
+      const { data: bData, error: bErr } = await supabase.from("boards").select("*").eq("id", boardId).maybeSingle();
+      if (bErr || !bData) return null;
+
+      const loadedBoard: Board = {
+        id: bData.id,
+        name: bData.name,
+        description: bData.description || "",
+        color: bData.color || "#6366f1",
+        lastModified: bData.last_modified,
+        userId: bData.user_id,
+        ownerName: bData.owner_name,
+        ownerEmail: bData.owner_email,
+        ownerAvatar: bData.owner_avatar
+      };
+
+      const { data: cData } = await supabase.from("columns").select("*").eq("board_id", boardId);
+      const cols: Column[] = (cData || []).map((c: any) => ({
+        id: c.id,
+        title: c.title,
+        boardId: c.board_id || c.boardId
+      }));
+
+      const { data: tData } = await supabase.from("tasks").select("*").eq("board_id", boardId);
+      const tsks: Task[] = (tData || []).map((t: any) => ({
+        id: t.id,
+        title: t.title,
+        description: t.description || "",
+        priority: t.priority || "medium",
+        dueDate: t.due_date || t.dueDate || "",
+        assignees: t.assignees || [],
+        labels: t.labels || [],
+        subtasks: t.subtasks || [],
+        comments: typeof t.comments === "number" ? t.comments : (Array.isArray(t.comments) ? t.comments.length : 0),
+        attachments: typeof t.attachments === "number" ? t.attachments : (Array.isArray(t.attachments) ? t.attachments.length : 0),
+        columnId: t.column_id || t.columnId,
+        boardId: t.board_id || t.boardId,
+        completed: t.completed || false
+      }));
+
+      // Integrate into friendDashboardData
+      setFriendDashboardData(prev => {
+        if (!prev) return prev;
+        const updatedBoards = prev.boards.some(x => x.id === loadedBoard.id) ? prev.boards : [...prev.boards, loadedBoard];
+        const updatedCols = Array.from(new Map([...prev.columns, ...cols].map(c => [c.id, c])).values());
+        const updatedTasks = Array.from(new Map([...prev.tasks, ...tsks].map(t => [t.id, t])).values());
+        return {
+          ...prev,
+          boards: updatedBoards,
+          columns: updatedCols,
+          tasks: updatedTasks
+        };
+      });
+
+      return { board: loadedBoard, columns: cols, tasks: tsks };
+    } catch (err) {
+      console.error("fetchFriendBoardDetails error:", err);
+      return null;
+    }
+  }, []);
+
+  // Restore friend dashboard view on reload if user was actively viewing one
+  useEffect(() => {
+    const saved = safeParse<DashboardShare | null>("gt_viewing_friend_dashboard", null);
+    if (saved && (uid || auth.currentUser?.uid || localStorage.getItem("hactiq_auth_uid"))) {
+      switchToFriendDashboard(saved);
+    }
+  }, [uid, switchToFriendDashboard]);
+
+  // --- Task Comments ---
+  const [taskComments, setTaskComments] = useState<Record<string, TaskComment[]>>({});
+
+  useEffect(() => {
+    if (!uid || !isAuthenticated) return;
+
+    const channel = supabase
+      .channel("rt-task-comments-all")
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "task_comments"
+        },
+        async (payload) => {
+          if (payload.eventType === "INSERT") {
+            const c = payload.new;
+            let authorName = "Team Member";
+            let authorAvatar = "U";
+            let authorAvatarUrl = "";
+            try {
+              const { data: prof } = await supabase
+                .from("profiles")
+                .select("name, avatar, avatar_url")
+                .eq("id", c.user_id)
+                .single();
+              if (prof) {
+                authorName = prof.name || authorName;
+                authorAvatar = prof.avatar || authorAvatar;
+                authorAvatarUrl = prof.avatar_url || "";
+              }
+            } catch (err) {
+              // ignore
+            }
+
+            const newComment: TaskComment = {
+              id: c.id,
+              taskId: c.task_id,
+              userId: c.user_id,
+              commentText: c.comment_text,
+              createdAt: c.created_at,
+              userName: authorName,
+              userAvatar: authorAvatar,
+              userAvatarUrl: authorAvatarUrl
+            };
+
+            setTaskComments(prev => {
+              const existing = prev[c.task_id] || [];
+              if (existing.some(x => x.id === c.id)) return prev;
+              return {
+                ...prev,
+                [c.task_id]: [...existing, newComment]
+              };
+            });
+
+            // Update task comments count
+            setTasks(prev => prev.map(t => t.id === c.task_id ? { ...t, comments: (t.comments || 0) + 1 } : t));
+          } else if (payload.eventType === "DELETE") {
+            const deletedId = payload.old.id;
+            setTaskComments(prev => {
+              const next: Record<string, TaskComment[]> = {};
+              Object.entries(prev).forEach(([taskId, comments]) => {
+                next[taskId] = comments.filter(c => c.id !== deletedId);
+              });
+              return next;
+            });
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [uid, isAuthenticated]);
+
+  const fetchTaskComments = useCallback(async (taskId: string): Promise<TaskComment[]> => {
+    try {
+      const { data, error } = await supabase
+        .from("task_comments")
+        .select(`
+          id,
+          task_id,
+          user_id,
+          comment_text,
+          created_at,
+          profiles:user_id (name, email, avatar, avatar_url)
+        `)
+        .eq("task_id", taskId)
+        .order("created_at", { ascending: true });
+
+      if (error) throw error;
+
+      const mapped: TaskComment[] = (data || []).map((c: any) => ({
+        id: c.id,
+        taskId: c.task_id,
+        userId: c.user_id,
+        commentText: c.comment_text,
+        createdAt: c.created_at,
+        userName: c.profiles?.name || "Team Member",
+        userAvatar: c.profiles?.avatar || "U",
+        userAvatarUrl: c.profiles?.avatar_url || ""
+      }));
+
+      setTaskComments(prev => ({ ...prev, [taskId]: mapped }));
+      return mapped;
+    } catch (err) {
+      console.error("Failed to load task comments:", err);
+      return [];
+    }
+  }, []);
+
+  const addTaskComment = useCallback(async (taskId: string, commentText: string): Promise<TaskComment | null> => {
+    const currentUserId = auth.currentUser?.uid;
+    if (!currentUserId || !commentText.trim()) return null;
+
+    const newCommentTemp: TaskComment = {
+      id: `comment_${Date.now()}`,
+      taskId,
+      userId: currentUserId,
+      commentText: commentText.trim(),
+      createdAt: new Date().toISOString(),
+      userName: userProfile?.name || auth.currentUser?.displayName || "You",
+      userAvatar: userProfile?.avatar || "U",
+      userAvatarUrl: userProfile?.avatarUrl || ""
+    };
+
+    setTaskComments(prev => ({
+      ...prev,
+      [taskId]: [...(prev[taskId] || []), newCommentTemp]
+    }));
+
+    setTasks(prev => prev.map(t => t.id === taskId ? { ...t, comments: (t.comments || 0) + 1 } : t));
+
+    if (isAuthenticated) {
+      const { data, error } = await supabase
+        .from("task_comments")
+        .insert({
+          task_id: taskId,
+          user_id: currentUserId,
+          comment_text: commentText.trim()
+        })
+        .select()
+        .single();
+
+      if (error) {
+        console.error("Failed to save comment in database:", error);
+      } else if (data) {
+        setTaskComments(prev => ({
+          ...prev,
+          [taskId]: (prev[taskId] || []).map(c => c.id === newCommentTemp.id ? { ...c, id: data.id } : c)
+        }));
+      }
+    }
+
+    return newCommentTemp;
+  }, [userProfile, isAuthenticated]);
+
+  const deleteTaskComment = useCallback(async (commentId: string, taskId: string) => {
+    setTaskComments(prev => ({
+      ...prev,
+      [taskId]: (prev[taskId] || []).filter(c => c.id !== commentId)
+    }));
+
+    setTasks(prev => prev.map(t => t.id === taskId ? { ...t, comments: Math.max(0, (t.comments || 1) - 1) } : t));
+
+    if (isAuthenticated) {
+      await supabase.from("task_comments").delete().eq("id", commentId);
+    }
+    toast.success("Comment deleted");
+  }, [isAuthenticated]);
+
+  // --- Goal Template Sharing & Deadlines ---
+  const getTemplateShareLink = useCallback((templateId: string) => {
+    const template = templates.find(t => t.id === templateId);
+    const code = template?.shareCode || templateId;
+    return `${window.location.origin}/template/share/${code}`;
+  }, [templates]);
+
+  const getSharedTemplate = useCallback(async (shareCodeOrId: string): Promise<GoalTemplate | null> => {
+    const existing = templates.find(t => t.id === shareCodeOrId || t.shareCode === shareCodeOrId);
+    if (existing && existing.items && existing.items.length > 0) return existing;
+
+    try {
+      let query = supabase.from("goal_templates").select("id, name, description, due_date, share_code, user_id, items");
+      if (shareCodeOrId.startsWith("tpl_")) {
+        query = query.eq("share_code", shareCodeOrId);
+      } else {
+        query = query.eq("id", shareCodeOrId);
+      }
+
+      const { data: tplData, error: tplError } = await query.maybeSingle();
+      if (tplError || !tplData) return null;
+
+      let items: GoalTemplateItem[] = [];
+      if (Array.isArray(tplData.items) && tplData.items.length > 0) {
+        items = tplData.items;
+      } else {
+        const { data: itemsData } = await supabase
+          .from("goal_template_items")
+          .select("id, template_id, title, category, priority, notes, start_value, target_value, current_value, unit, precision")
+          .eq("template_id", tplData.id);
+
+        items = (itemsData || []).map((item: any) => ({
+          id: item.id,
+          template_id: item.template_id,
+          title: item.title,
+          category: item.category,
+          priority: item.priority,
+          notes: item.notes,
+          startValue: item.start_value != null ? Number(item.start_value) : undefined,
+          targetValue: item.target_value != null ? Number(item.target_value) : undefined,
+          currentValue: item.current_value != null ? Number(item.current_value) : undefined,
+          unit: item.unit || undefined,
+          precision: item.precision != null ? Number(item.precision) : undefined
+        }));
+      }
+
+      return {
+        id: tplData.id,
+        user_id: tplData.user_id,
+        name: tplData.name,
+        description: tplData.description || "",
+        dueDate: tplData.due_date || "",
+        shareCode: tplData.share_code || "",
+        items
+      };
+    } catch (err) {
+      console.error("Failed to load shared template:", err);
+      return null;
+    }
+  }, [templates]);
+
+  const importSharedTemplate = useCallback(async (template: GoalTemplate) => {
+    const userId = uid || auth.currentUser?.uid;
+    const newId = `gt_${Date.now()}`;
+    const newItems: GoalTemplateItem[] = (template.items || []).map((item, index) => ({
+      id: `gti${Date.now()}-${index}`,
+      template_id: newId,
+      title: item.title,
+      category: item.category,
+      priority: item.priority,
+      notes: item.notes,
+      startValue: item.startValue,
+      targetValue: item.targetValue,
+      currentValue: item.currentValue ?? item.startValue ?? 0,
+      unit: item.unit,
+      precision: item.precision
+    }));
+
+    const imported: GoalTemplate = {
+      id: newId,
+      user_id: userId,
+      name: `${template.name} (Copy)`,
+      description: template.description,
+      dueDate: template.dueDate,
+      shareCode: `tpl_${Math.random().toString(36).substring(2, 10)}`,
+      items: newItems
+    };
+
+    setTemplates(prev => [imported, ...prev]);
+    setRawTemplates(prev => [imported, ...prev]);
+
+    const currentCached = safeParse("gt_templates", initialTemplates);
+    localStorage.setItem("gt_templates", JSON.stringify([imported, ...currentCached.filter((x: any) => x.id !== newId)]));
+
+    if (userId && isAuthenticated) {
+      const { error } = await supabase.from("goal_templates").insert({
+        id: newId,
+        user_id: userId,
+        name: imported.name,
+        description: imported.description,
+        due_date: imported.dueDate || "",
+        share_code: imported.shareCode,
+        items: newItems
+      });
+
+      if (error) {
+        console.warn("Retrying import without items jsonb:", error);
+        await supabase.from("goal_templates").insert({
+          id: newId,
+          user_id: userId,
+          name: imported.name,
+          description: imported.description,
+          due_date: imported.dueDate || "",
+          share_code: imported.shareCode
+        });
+      }
+
+      const dbItems = newItems.map(i => ({
+        id: i.id,
+        template_id: newId,
+        title: i.title,
+        category: i.category,
+        priority: i.priority,
+        notes: i.notes,
+        start_value: i.startValue ?? null,
+        target_value: i.targetValue ?? null,
+        current_value: i.currentValue ?? null,
+        unit: i.unit ?? null,
+        precision: i.precision ?? null
+      }));
+
+      await supabase.from("goal_template_items").insert(dbItems);
+    }
+
+    toast.success(`Goal "${template.name}" added to your goals!`);
+  }, [uid, isAuthenticated, setRawTemplates]);
 
   const setDayMetadata = useCallback((date: string, metadata: Partial<DayMetadata>) => {
     const userId = auth.currentUser?.uid;
@@ -1471,46 +3196,72 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // --- Streak Goals Methods ---
   const generateMissingStreakInstances = useCallback((streak: StreakGoal, currentGoals: Goal[]) => {
     if (!streak.active) return [];
+    if (!streak.startDate || !streak.endDate) return [];
 
-    const newGoals: Goal[] = [];
+    const [sY, sM, sD] = streak.startDate.split("-").map(Number);
+    const [eY, eM, eD] = streak.endDate.split("-").map(Number);
+    if (!sY || !sM || !sD || !eY || !eM || !eD) return [];
+
+    const start = new Date(sY, sM - 1, sD, 0, 0, 0, 0);
+    const end = new Date(eY, eM - 1, eD, 0, 0, 0, 0);
     const today = new Date();
     today.setHours(0, 0, 0, 0);
-    const todayStr = format(today, "yyyy-MM-dd");
 
-    const start = new Date(streak.startDate + "T00:00:00");
-    const end = new Date(streak.endDate + "T00:00:00");
+    // If streak starts after today, nothing to generate yet
+    if (today < start) return [];
 
-    // Check if today is within the streak active range
-    if (today < start || today > end) return [];
+    // Target end date is strictly capped at today — tasks never generate into the future!
+    const targetEnd = end < today ? end : today;
+    if (start > targetEnd) return [];
 
-    const dayOfWeek = today.getDay(); // 0 = Sun, 1 = Mon ... 6 = Sat
+    // 13-month cutoff window
+    const thirteenMonthsAgo = subMonths(today, 13);
+    thirteenMonthsAgo.setHours(0, 0, 0, 0);
 
-    let shouldGenerate = false;
-    if (streak.frequency === 'daily') shouldGenerate = true;
-    else if (streak.frequency === 'weekdays' && dayOfWeek >= 1 && dayOfWeek <= 5) shouldGenerate = true;
-    else if (streak.frequency === 'weekends' && (dayOfWeek === 0 || dayOfWeek === 6)) shouldGenerate = true;
-    else if (streak.frequency === 'custom' && streak.customDays?.includes(dayOfWeek)) shouldGenerate = true;
+    // Start strictly from the habit's declared startDate, capped at 13 months ago
+    const effectiveStart = start < thirteenMonthsAgo ? thirteenMonthsAgo : start;
+    if (effectiveStart > targetEnd) return [];
 
-    if (shouldGenerate) {
-      const exists = currentGoals.some(g => g.streakId === streak.id && g.date === todayStr);
-      if (!exists) {
-        newGoals.push({
-          id: `g${Date.now()}_${Math.random().toString(36).substr(2,9)}`,
-          title: streak.title,
-          category: streak.category,
-          priority: streak.priority,
-          notes: streak.notes,
-          completed: false,
-          streakId: streak.id,
-          date: todayStr,
-          status: "todo"
-        });
+    const daysToCheck = eachDayOfInterval({
+      start: effectiveStart,
+      end: targetEnd
+    });
+
+    const newGoals: Goal[] = [];
+
+    for (const d of daysToCheck) {
+      const dStr = format(d, "yyyy-MM-dd");
+      const dayOfWeek = d.getDay(); // 0 = Sun, 1 = Mon ... 6 = Sat
+
+      let shouldGenerate = false;
+      if (streak.frequency === 'daily') shouldGenerate = true;
+      else if (streak.frequency === 'weekdays' && dayOfWeek >= 1 && dayOfWeek <= 5) shouldGenerate = true;
+      else if (streak.frequency === 'weekends' && (dayOfWeek === 0 || dayOfWeek === 6)) shouldGenerate = true;
+      else if (streak.frequency === 'custom' && streak.customDays?.includes(dayOfWeek)) shouldGenerate = true;
+
+      if (shouldGenerate) {
+        const exists = currentGoals.some(g => (g.streakId === streak.id || g.id === `sg_${streak.id}_${dStr}`) && g.date === dStr);
+        if (!exists) {
+          newGoals.push({
+            id: `sg_${streak.id}_${dStr}`,
+            title: streak.title,
+            category: streak.category,
+            priority: streak.priority,
+            notes: streak.notes,
+            completed: false,
+            streakId: streak.id,
+            date: dStr,
+            status: "todo"
+          });
+        }
       }
     }
+
     return newGoals;
   }, []);
 
   const addChecklist = useCallback((checklist: Omit<Checklist, "id" | "createdAt">) => {
+    if (guardFriendView()) return;
     const userId = auth.currentUser?.uid;
     const newId = `ch_${Date.now()}_${Math.random().toString(36).substr(2,9)}`;
     const newChecklist: Checklist = {
@@ -1533,15 +3284,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (error) console.error("Error saving checklist in database:", error);
       });
     }
-
-    addActivity({
-      type: 'checklist_created',
-      message: `Created checklist '${checklist.title}'`,
-      goalTitle: checklist.title
-    });
-  }, [addActivity, isAuthenticated, setChecklists]);
+  }, [isAuthenticated, setChecklists, guardFriendView]);
 
   const updateChecklist = useCallback((id: string, updates: Partial<Checklist>) => {
+    if (guardFriendView()) return;
     setChecklists(prev => prev.map(c => {
       if (c.id === id) {
         const updated = { ...c, ...updates };
@@ -1557,20 +3303,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           });
         }
 
-        // Log activity for checklist item completion or other edits
-        addActivity({
-          type: 'checklist_updated',
-          message: `Updated checklist '${updated.title}'`,
-          goalTitle: updated.title
-        });
-
         return updated;
       }
       return c;
     }));
-  }, [addActivity, isAuthenticated, setChecklists]);
+  }, [isAuthenticated, setChecklists, guardFriendView]);
 
   const deleteChecklist = useCallback((id: string) => {
+    if (guardFriendView()) return;
     setChecklists(prev => {
       const c = prev.find(x => x.id === id);
       if (c) {
@@ -1579,18 +3319,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             if (error) console.error("Error deleting checklist from database:", error);
           });
         }
-
-        addActivity({
-          type: 'checklist_deleted',
-          message: `Deleted checklist '${c.title}'`,
-          goalTitle: c.title
-        });
       }
       return prev.filter(x => x.id !== id);
     });
-  }, [addActivity, isAuthenticated, setChecklists]);
+  }, [isAuthenticated, setChecklists, guardFriendView]);
 
   const addStreakGoal = useCallback((streakGoal: Omit<StreakGoal, "id" | "createdAt">) => {
+    if (guardFriendView()) return;
     const userId = auth.currentUser?.uid;
     const newId = `sg${Date.now()}`;
     const newStreak: StreakGoal = {
@@ -1599,6 +3334,38 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       createdAt: new Date().toISOString()
     };
     setStreakGoals(prev => [...prev, newStreak]);
+
+    // Optimistically generate instances for the new streak
+    setGoals(prevGoals => {
+      const newlyGenerated = generateMissingStreakInstances(newStreak, prevGoals);
+      if (newlyGenerated.length === 0) return prevGoals;
+
+      if (userId && isAuthenticated) {
+        const rows = newlyGenerated.map(g => ({
+          id: g.id,
+          user_id: userId,
+          title: g.title,
+          category: g.category,
+          priority: g.priority,
+          completed: g.completed,
+          date: g.date,
+          notes: g.notes,
+          streak_id: g.streakId,
+          status: g.status
+        }));
+        const CHUNK_SIZE = 100;
+        for (let i = 0; i < rows.length; i += CHUNK_SIZE) {
+          const chunk = rows.slice(i, i + CHUNK_SIZE);
+          supabase.from("goals")
+            .upsert(chunk, { onConflict: "id" })
+            .then(({ error }) => {
+              if (error) console.error("Error saving newly added streak instances in database:", error);
+            });
+        }
+      }
+
+      return [...newlyGenerated, ...prevGoals];
+    });
 
     if (userId && isAuthenticated) {
       supabase.from("streak_goals").insert({
@@ -1617,10 +3384,43 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (error) console.error("Error creating streak goal in database:", error);
       });
     }
-  }, [isAuthenticated]);
+  }, [isAuthenticated, guardFriendView, generateMissingStreakInstances]);
 
   const updateStreakGoal = useCallback((id: string, updates: Partial<StreakGoal>) => {
+    if (guardFriendView()) return;
     setStreakGoals(prev => prev.map(sg => sg.id === id ? { ...sg, ...updates } : sg));
+
+    // Also update associated uncompleted goals if title, category, priority, or notes changed
+    if (updates.title !== undefined || updates.category !== undefined || updates.priority !== undefined || updates.notes !== undefined) {
+      setGoals(prev => prev.map(g => {
+        if (g.streakId === id && !g.completed) {
+          return {
+            ...g,
+            title: updates.title !== undefined ? updates.title : g.title,
+            category: updates.category !== undefined ? updates.category : g.category,
+            priority: updates.priority !== undefined ? updates.priority : g.priority,
+            notes: updates.notes !== undefined ? updates.notes : g.notes
+          };
+        }
+        return g;
+      }));
+
+      if (isAuthenticated) {
+        const goalUpdates: any = {};
+        if (updates.title !== undefined) goalUpdates.title = updates.title;
+        if (updates.category !== undefined) goalUpdates.category = updates.category;
+        if (updates.priority !== undefined) goalUpdates.priority = updates.priority;
+        if (updates.notes !== undefined) goalUpdates.notes = updates.notes;
+
+        supabase.from("goals")
+          .update(goalUpdates)
+          .eq("streak_id", id)
+          .eq("completed", false)
+          .then(({ error }) => {
+            if (error) console.error("Error updating associated goals in database:", error);
+          });
+      }
+    }
 
     if (isAuthenticated) {
       supabase.from("streak_goals")
@@ -1640,9 +3440,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           if (error) console.error("Error updating streak goal in database:", error);
         });
     }
-  }, [isAuthenticated]);
+  }, [isAuthenticated, guardFriendView]);
 
   const deleteStreakGoal = useCallback((id: string) => {
+    if (guardFriendView()) return;
     setStreakGoals(prev => prev.filter(sg => sg.id !== id));
     const todayStr = getLocalDateString();
     setGoals(prev => prev.filter(g => !(g.streakId === id && g.date >= todayStr && !g.completed)));
@@ -1664,22 +3465,40 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           if (error) console.error("Error deleting associated goals from database:", error);
         });
     }
-  }, [isAuthenticated]);
+  }, [isAuthenticated, guardFriendView]);
 
   const regenerateAllStreakGoals = useCallback(() => {
+    if (isFriendView) return;
     if (isLoadingGoals || isLoadingStreakGoals) {
       console.log("[Streak Gen] Waiting for goals or streak goals to finish loading...");
       return;
     }
 
+    const todayStr = getLocalDateString();
+    const cutoffDateStr = format(subMonths(new Date(), 13), "yyyy-MM-dd");
+
     setGoals(prevGoals => {
+      const streakMap = new Map(streakGoals.map(s => [s.id, s]));
+
+      // 1. Purge anything older than 13 months (data retention rule)
+      // 2. Ensure uncompleted future streak goals never exist ahead of time (date > todayStr)
+      // 3. Ensure streak goals earlier than declared startDate never exist (date < streak.startDate)
+      const cleanedPrevGoals = prevGoals.filter(g => {
+        if (g.date && g.date < cutoffDateStr) return false;
+        if (!g.streakId) return true;
+        if (g.date > todayStr && !g.completed) return false;
+        const streak = streakMap.get(g.streakId);
+        if (streak && streak.startDate && g.date < streak.startDate) return false;
+        return true;
+      });
+
       let newlyGenerated: Goal[] = [];
       streakGoals.forEach(sg => {
-        newlyGenerated = [...newlyGenerated, ...generateMissingStreakInstances(sg, [...prevGoals, ...newlyGenerated])];
+        newlyGenerated = [...newlyGenerated, ...generateMissingStreakInstances(sg, [...cleanedPrevGoals, ...newlyGenerated])];
       });
-      if (newlyGenerated.length === 0) return prevGoals;
+      if (newlyGenerated.length === 0 && cleanedPrevGoals.length === prevGoals.length) return prevGoals;
 
-      // Optimistic background save of all newly generated goals to Supabase
+      // Optimistic background save of all newly generated goals to Supabase in chunks of 100
       const userId = auth.currentUser?.uid;
       if (userId && isAuthenticated && newlyGenerated.length > 0) {
         const rows = newlyGenerated.map(g => ({
@@ -1695,28 +3514,79 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           status: g.status
         }));
         
-        supabase.from("goals")
-          .upsert(rows, { onConflict: "streak_id, date" })
-          .then(({ error }) => {
-            if (error) console.error("Error saving regenerated streak instances to database:", error);
-          });
+        const CHUNK_SIZE = 100;
+        for (let i = 0; i < rows.length; i += CHUNK_SIZE) {
+          const chunk = rows.slice(i, i + CHUNK_SIZE);
+          supabase.from("goals")
+            .upsert(chunk, { onConflict: "id" })
+            .then(({ error }) => {
+              if (error) console.error("Error saving regenerated streak instances to database:", error);
+            });
+        }
       }
 
-      return [...newlyGenerated, ...prevGoals];
-    });
-  }, [streakGoals, generateMissingStreakInstances, isAuthenticated, isLoadingGoals, isLoadingStreakGoals]);
+      // Also clean up any invalid streak instances (future, pre-startDate, or older than 13 months) from database
+      if (userId && isAuthenticated && cleanedPrevGoals.length < prevGoals.length) {
+        const removedIds = prevGoals
+          .filter(g => !cleanedPrevGoals.some(c => c.id === g.id))
+          .map(g => g.id);
+        if (removedIds.length > 0) {
+          const CHUNK_SIZE = 100;
+          for (let i = 0; i < removedIds.length; i += CHUNK_SIZE) {
+            const chunk = removedIds.slice(i, i + CHUNK_SIZE);
+            supabase.from("goals")
+              .delete()
+              .in("id", chunk)
+              .then(({ error }) => {
+                if (error) console.error("Error cleaning up invalid streak instances from database:", error);
+              });
+          }
+        }
+      }
 
-  // One-time cleanup script for duplicate streak goals
+      return [...newlyGenerated, ...cleanedPrevGoals];
+    });
+  }, [streakGoals, generateMissingStreakInstances, isAuthenticated, isLoadingGoals, isLoadingStreakGoals, isFriendView]);
+
+  // One-time cleanup script for 13-month data retention purge & duplicate streak goals
   useEffect(() => {
-    if (!isAuthenticated || !uid) return;
+    if (!isAuthenticated || !uid || isFriendView) return;
 
     const runCleanup = async () => {
       try {
+        const cutoffDateStr = format(subMonths(new Date(), 13), "yyyy-MM-dd");
+
+        // 1. Purge goals older than 13 months from database (strict 13-month data retention policy)
+        const { error: purgeGoalsErr } = await supabase
+          .from("goals")
+          .delete()
+          .eq("user_id", uid)
+          .lt("date", cutoffDateStr);
+        if (purgeGoalsErr) {
+          console.error("[Retention Purge] Error deleting goals older than 13 months:", purgeGoalsErr.message);
+        } else {
+          console.log("[Retention Purge] Goals older than 13 months deleted from database successfully.");
+        }
+
+        // 2. Purge day_metadata older than 13 months from database
+        const { error: purgeMetaErr } = await supabase
+          .from("day_metadata")
+          .delete()
+          .eq("user_id", uid)
+          .lt("date", cutoffDateStr);
+        if (purgeMetaErr) {
+          console.error("[Retention Purge] Error deleting day_metadata older than 13 months:", purgeMetaErr.message);
+        } else {
+          console.log("[Retention Purge] Day metadata older than 13 months deleted from database successfully.");
+        }
+
+        // 3. Check for and clean up any duplicate streak goals within retention window
         console.log("[Cleanup] Checking for duplicate streak goals in database...");
         const { data: allGoals, error } = await supabase
           .from("goals")
           .select("*")
-          .eq("user_id", uid);
+          .eq("user_id", uid)
+          .gte("date", cutoffDateStr);
 
         if (error) {
           console.error("[Cleanup] Error fetching goals for cleanup:", error.message);
@@ -1748,28 +3618,31 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               return new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
             });
 
-            // Keep the first (best) goal, delete the rest
-            const rest = group.slice(1);
-            rest.forEach(r => toDeleteIds.push(r.id));
+            // Keep the first (best), mark the rest for deletion
+            for (let i = 1; i < group.length; i++) {
+              toDeleteIds.push(group[i].id);
+            }
           }
         });
 
         if (toDeleteIds.length > 0) {
-          console.log(`[Cleanup] Deleting ${toDeleteIds.length} duplicate goals from database...`);
-          const { error: deleteError } = await supabase
-            .from("goals")
-            .delete()
-            .in("id", toDeleteIds);
-
-          if (deleteError) {
-            console.error("[Cleanup] Error deleting duplicate goals:", deleteError.message);
-          } else {
-            console.log(`[Cleanup] Cleaned up ${toDeleteIds.length} duplicate goal entries successfully.`);
-            toast.success(`Automatically cleaned up ${toDeleteIds.length} duplicate streak goals.`);
-            
-            // Optimistically update local state so the UI reflects it immediately
-            setGoals(prev => prev.filter(g => !toDeleteIds.includes(g.id)));
+          console.log(`[Cleanup] Found ${toDeleteIds.length} duplicate streak goals. Deleting...`);
+          const CHUNK_SIZE = 100;
+          for (let i = 0; i < toDeleteIds.length; i += CHUNK_SIZE) {
+            const chunk = toDeleteIds.slice(i, i + CHUNK_SIZE);
+            const { error: deleteError } = await supabase
+              .from("goals")
+              .delete()
+              .in("id", chunk);
+            if (deleteError) {
+              console.error("[Cleanup] Error deleting duplicate goals batch:", deleteError.message);
+            }
           }
+          console.log(`[Cleanup] Cleaned up ${toDeleteIds.length} duplicate goal entries successfully.`);
+          toast.success(`Automatically cleaned up ${toDeleteIds.length} duplicate streak goals.`);
+          
+          // Optimistically update local state so the UI reflects it immediately
+          setGoals(prev => prev.filter(g => !toDeleteIds.includes(g.id)));
         } else {
           console.log("[Cleanup] No duplicate streak goals found in database.");
         }
@@ -1779,7 +3652,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
 
     runCleanup();
-  }, [isAuthenticated, uid, setGoals]);
+  }, [isAuthenticated, uid, setGoals, isFriendView]);
 
   const setGroqApiKey = useCallback((key: string) => {
     setGroqApiKeyInternal(key);
@@ -1794,23 +3667,106 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, [isAuthenticated]);
 
-  // Run regeneration on load and whenever streakGoals changes
+  // Run regeneration on load, whenever streakGoals changes, and on tab focus
   useEffect(() => {
+    if (isFriendView) return;
     regenerateAllStreakGoals();
-  }, [streakGoals, regenerateAllStreakGoals]);
+
+    const handleFocus = () => {
+      regenerateAllStreakGoals();
+    };
+    window.addEventListener("focus", handleFocus);
+    document.addEventListener("visibilitychange", handleFocus);
+    return () => {
+      window.removeEventListener("focus", handleFocus);
+      document.removeEventListener("visibilitychange", handleFocus);
+    };
+  }, [streakGoals, regenerateAllStreakGoals, isFriendView]);
+
+  // Derive effective data for seamless across-app friend dashboard viewing
+  const effectiveBoards = useMemo(() => {
+    return isFriendView && friendDashboardData ? (friendDashboardData.boards || []) : boards;
+  }, [isFriendView, friendDashboardData, boards]);
+
+  const effectiveColumns = useMemo(() => {
+    return isFriendView && friendDashboardData ? (friendDashboardData.columns || []) : columns;
+  }, [isFriendView, friendDashboardData, columns]);
+
+  const effectiveTasks = useMemo(() => {
+    return isFriendView && friendDashboardData ? (friendDashboardData.tasks || []) : tasks;
+  }, [isFriendView, friendDashboardData, tasks]);
+
+  const effectiveGoals = useMemo(() => {
+    return isFriendView && friendDashboardData ? (friendDashboardData.goals || []) : goals;
+  }, [isFriendView, friendDashboardData, goals]);
+
+  const effectiveStreakGoals = useMemo(() => {
+    return isFriendView && friendDashboardData ? (friendDashboardData.streakGoals || []) : streakGoals;
+  }, [isFriendView, friendDashboardData, streakGoals]);
+
+  const effectiveChecklists = useMemo(() => {
+    return isFriendView && friendDashboardData ? (friendDashboardData.checklists || []) : checklists;
+  }, [isFriendView, friendDashboardData, checklists]);
+
+  const effectiveDailyMetadata = useMemo(() => {
+    return isFriendView && friendDashboardData ? (friendDashboardData.dailyMetadata || {}) : dailyMetadata;
+  }, [isFriendView, friendDashboardData, dailyMetadata]);
+
+  const effectiveUserProfile = useMemo(() => {
+    if (isFriendView && friendDashboardData?.ownerProfile) {
+      return friendDashboardData.ownerProfile;
+    }
+    if (isFriendView && viewingFriendDashboard) {
+      return {
+        name: viewingFriendDashboard.ownerName,
+        email: viewingFriendDashboard.ownerEmail,
+        avatar: viewingFriendDashboard.ownerAvatar || (viewingFriendDashboard.ownerName ? viewingFriendDashboard.ownerName.slice(0, 2).toUpperCase() : "FR"),
+        bio: "Hactiq User",
+        avatarUrl: viewingFriendDashboard.ownerAvatarUrl || ""
+      };
+    }
+    return userProfile;
+  }, [isFriendView, friendDashboardData, viewingFriendDashboard, userProfile]);
 
   return (
     <AppContext.Provider value={{
-      boards, columns, tasks, activity, theme, checklists,
+      boards: effectiveBoards,
+      columns: effectiveColumns,
+      tasks: effectiveTasks,
+      theme,
+      checklists: effectiveChecklists,
       createBoard, updateBoard, deleteBoard, createTask, updateTask, deleteTask, moveTask,
       addColumn, updateColumn, deleteColumn, setTheme, getAvatarColor, avatarColors: avatarColorMap,
-      goals, streakGoals, templates, dailyMetadata, groqApiKey, aiFeaturesConfig, customConfig,
-      addGoal, updateGoal, deleteGoal, toggleGoal, carryForwardGoal, addTemplate, updateTemplate, deleteTemplate, setDayMetadata,
+      goals: effectiveGoals,
+      streakGoals: effectiveStreakGoals,
+      templates,
+      dailyMetadata: effectiveDailyMetadata,
+      groqApiKey,
+      aiFeaturesConfig,
+      customConfig,
+      addGoal, updateGoal, updateGoalProgress, deleteGoal, toggleGoal, carryForwardGoal, addTemplate, updateTemplate, updateTemplateItemProgress, deleteTemplate, setDayMetadata,
       addStreakGoal, updateStreakGoal, deleteStreakGoal, regenerateAllStreakGoals, generateMissingStreakInstances,
       addChecklist, updateChecklist, deleteChecklist,
+      boardMembers, fetchBoardMembers, inviteMemberToBoard, removeMemberFromBoard, getBoardInviteLink, updateBoardInviteRole, joinBoardByInviteCode, getBoardRole,
+      getBoardPublicShareLink, toggleBoardPublicView, getPublicBoardView,
+      taskComments, fetchTaskComments, addTaskComment, deleteTaskComment,
+      // Dashboard Sharing / Friends
+      dashboardShares: mySharedDashboards,
+      sharedWithMeDashboards,
+      viewingFriendDashboard,
+      friendDashboardData,
+      isLoadingFriendDashboard,
+      isFriendView,
+      shareDashboardWithEmail,
+      revokeDashboardShare,
+      switchToFriendDashboard,
+      switchToPersonalDashboard,
+      refreshDashboardShares,
+      fetchFriendBoardDetails,
+      getTemplateShareLink, getSharedTemplate, importSharedTemplate,
       setGroqApiKey, toggleAiFeature, updateCustomConfig,
-      userProfile, updateUserProfile,
-      activities, addActivity, markAllActivitiesAsRead, markActivityRead, deleteActivity,
+      userProfile: effectiveUserProfile,
+      updateUserProfile,
       isLoadingData
     }}>
       {children}
