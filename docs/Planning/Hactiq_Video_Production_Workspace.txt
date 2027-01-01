@@ -1,0 +1,92 @@
+Workspace: Video Production Pipeline
+Description: A content production system for tracking videos from raw idea through scripting, shooting, editing, and publishing — built for consistent output on Instagram Reels and YouTube.
+Color: #ec4899
+
+Stage: To Do
+
+Task: Idea Inbox
+Description: Capture every raw video idea the moment it comes up, before it's fully formed. This is the entry point of the pipeline — quantity over polish. Ideas here haven't been evaluated yet.
+Priority: medium
+Labels: Ideation
+Subtask: Add new idea with one-line concept
+Subtask: Tag idea with content pillar (e.g. DSA, dev journey, tech tips)
+Subtask: Note potential hook or angle
+Subtask: Review inbox weekly and promote strong ideas forward
+
+Task: Idea Evaluation
+Description: Filter raw ideas from the inbox — decide which ones are worth turning into full video projects based on relevance, originality, and audience fit.
+Priority: medium
+Labels: Ideation, Planning
+Subtask: Score idea for audience relevance
+Subtask: Check for duplication with past content
+Subtask: Decide format (Reel, long-form YouTube, series)
+Subtask: Promote approved ideas to Video Projects
+
+Task: Script
+Description: Turn an approved idea into a full script or structured talking-point outline in the reflective, first-person, story-driven voice — no generic AI-sounding phrasing.
+Priority: high
+Labels: Script, Writing
+Subtask: Write hook / opening line
+Subtask: Draft core narrative or explanation flow
+Subtask: Write closing line / call-to-action
+Subtask: Review script for authenticity and tone
+Subtask: Finalize script version
+
+Task: Pre-Production
+Description: Prepare everything needed before shooting — shot list, location, equipment, and any assets required for the video.
+Priority: medium
+Labels: Preproduction, Planning
+Subtask: Create shot list from script
+Subtask: Choose location/setup
+Subtask: Check equipment (camera, mic, lighting)
+Subtask: Prepare on-screen assets (code snippets, graphics, props)
+
+Task: Shoot
+Description: Film all planned shots for the video according to the shot list, ensuring coverage for both A-roll and B-roll footage.
+Priority: high
+Labels: Production, Filming
+Subtask: Shoot A-roll (main talking footage)
+Subtask: Shoot B-roll (supporting visuals)
+Subtask: Review footage for reshoots needed
+Subtask: Organize and back up raw footage
+
+Task: Edit
+Description: Cut raw footage into a polished final video — cinematic, minimal style, tight pacing, no filler.
+Priority: high
+Labels: Editing, Post-production
+Subtask: Rough cut assembly
+Subtask: Color grade footage
+Subtask: Add sound design / music
+Subtask: Add captions/text overlays
+Subtask: Final review and export
+
+Task: Finishing Touches
+Description: Prepare final packaging elements around the edited video before it goes out — thumbnail, title, caption, and hashtags.
+Priority: medium
+Labels: Finishing, Packaging
+Subtask: Write caption/description
+Subtask: Build tiered hashtag strategy
+Subtask: Design thumbnail (if applicable)
+Subtask: Set up comment-trigger automation (ManyChat) if needed
+
+Task: Publish
+Description: Push the finished video live on the intended platform(s) and confirm it's posted correctly with all metadata in place.
+Priority: high
+Labels: Publishing
+Subtask: Upload video to platform
+Subtask: Add caption, hashtags, and cover
+Subtask: Schedule or post at optimal time
+Subtask: Confirm live and check for errors
+
+Task: Learn & Log
+Description: After publishing, track performance and capture learnings to improve the next video in the pipeline — close the feedback loop.
+Priority: low
+Labels: Analytics, Reflection
+Subtask: Record views, engagement, and reach after 48 hours
+Subtask: Note what worked / what didn't
+Subtask: Log learnings for future idea evaluation
+Subtask: Archive project as completed
+
+Stage: In Progress
+
+Stage: Done

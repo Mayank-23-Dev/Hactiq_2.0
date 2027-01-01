@@ -1,0 +1,433 @@
+Workspace: DSA Mastery Roadmap
+Description: A complete 18-phase Data Structures & Algorithms learning path, from array basics to advanced graph, DP, and game theory concepts — structured for consistent daily practice and progress tracking.
+Color: #6366f1
+
+Stage: To Do
+
+Task: Phase 1 — Foundation (Array Basics)
+Description: Build core array fundamentals — searching and basic sorting algorithms that every DSA journey starts with, plus common array manipulation problems.
+Priority: high
+Labels: Arrays, Foundation
+Subtask: Linear Search
+Subtask: Bubble Sort
+Subtask: Selection Sort
+Subtask: Insertion Sort
+Subtask: Binary Search
+Subtask: Binary Search on Rotated Array
+Subtask: Binary Search on Answer
+Subtask: Dutch National Flag Algorithm
+Subtask: Find Min/Max in Array
+Subtask: Second Largest/Smallest Element
+Subtask: Rotate Array (Left/Right, by K)
+Subtask: Reverse Array In-place
+Subtask: Move Zeroes to End
+Subtask: Find Missing Number
+Subtask: Find Duplicate Number
+Subtask: Find Repeating and Missing Number
+Subtask: Majority Element (Boyer-Moore basic case)
+Subtask: Leaders in an Array
+Subtask: Rearrange Array (Alternating Positive/Negative)
+Subtask: Next Permutation
+Subtask: Trapping Rain Water
+Subtask: Best Time to Buy and Sell Stock (basic)
+
+Task: Phase 2 — Array Techniques
+Description: Master pattern-based array manipulation techniques (two pointer, sliding window, prefix sums) used heavily across interview and competitive programming problems.
+Priority: high
+Labels: Arrays, Patterns
+Subtask: Two Pointer
+Subtask: Fast & Slow Pointer
+Subtask: Sliding Window (Fixed Size)
+Subtask: Sliding Window (Variable Size)
+Subtask: Prefix Sum 1D
+Subtask: Prefix Sum 2D
+Subtask: Prefix XOR
+Subtask: Difference Array (Range Update, Point Query)
+Subtask: Kadane's Algorithm
+Subtask: Maximum Product Subarray
+Subtask: Moore's Voting Algorithm
+Subtask: Merge Intervals Pattern
+Subtask: Insert Interval
+Subtask: Non-overlapping Intervals
+Subtask: 3 Sum / 4 Sum Pattern
+Subtask: Container With Most Water
+Subtask: Subarray Sum Equals K
+Subtask: Longest Subarray with Sum K
+Subtask: Circular Array Patterns (Circular Subarray Max Sum)
+
+Task: Phase 3 — Recursion & Backtracking
+Description: Develop recursive thinking and extend it into backtracking-based search algorithms for combinatorial and constraint-satisfaction problems.
+Priority: high
+Labels: Recursion, Backtracking
+Subtask: Recursion Basics
+Subtask: Recursion with Return Value
+Subtask: Recursion on Arrays/Strings
+Subtask: Tail Recursion vs Head Recursion
+Subtask: Backtracking Basics
+Subtask: Subsets Generation
+Subtask: Permutations Generation
+Subtask: Combinations Generation
+Subtask: Combination Sum
+Subtask: N-Queens Problem
+Subtask: Sudoku Solver
+Subtask: Rat in a Maze
+Subtask: Word Search (Grid Backtracking)
+Subtask: Palindrome Partitioning
+Subtask: Backtracking with Pruning
+
+Task: Phase 4 — Sorting (Advanced)
+Description: Learn efficient sorting algorithms beyond the basics, needed for optimized problem solving and understanding time-complexity trade-offs.
+Priority: medium
+Labels: Sorting
+Subtask: Merge Sort
+Subtask: Quick Sort
+Subtask: Quick Select
+Subtask: Counting Sort
+Subtask: Radix Sort
+Subtask: Bucket Sort
+Subtask: Cyclic Sort
+Subtask: Tim Sort (Concept/Usage)
+Subtask: Merge Sort for Counting Inversions
+Subtask: External Sorting (Concept)
+
+Task: Phase 5 — Hashing
+Description: Use HashMap/HashSet based patterns for O(1) lookups and frequency-based problem solving across arrays and strings.
+Priority: high
+Labels: Hashing
+Subtask: HashMap / HashSet Basics
+Subtask: Frequency Counting Pattern
+Subtask: Two Sum Pattern
+Subtask: Anagram / Grouping Pattern
+Subtask: Sliding Window + HashMap
+Subtask: String Hashing / Rabin-Karp
+Subtask: Subarray with 0 Sum
+Subtask: Longest Consecutive Sequence
+Subtask: Count Distinct Elements in Window
+
+Task: Phase 6 — Linked List
+Description: Practice pointer manipulation across singly/doubly/circular linked lists, including cycle detection, merging, and advanced variants like LRU/LFU caches.
+Priority: high
+Labels: Linked List
+Subtask: Singly Linked List Operations
+Subtask: Doubly Linked List Operations
+Subtask: Circular Linked List Operations
+Subtask: Reverse a Linked List (Iterative + Recursive)
+Subtask: Reverse Linked List in Groups of K
+Subtask: Reverse Between Positions M and N
+Subtask: Middle of Linked List (Tortoise-Hare)
+Subtask: Two Pointer on Linked List
+Subtask: Floyd's Cycle Detection
+Subtask: Find Start of Cycle in Linked List
+Subtask: Detect and Remove Loop
+Subtask: Merge Two Sorted Linked Lists
+Subtask: Sort a Linked List (Merge Sort on LL)
+Subtask: Palindrome Linked List Check
+Subtask: Remove Nth Node From End
+Subtask: Remove Duplicates from Sorted/Unsorted LL
+Subtask: Intersection Point of Two Linked Lists
+Subtask: Add Two Numbers as Linked Lists
+Subtask: Clone a Linked List with Random Pointers
+Subtask: Flatten a Multilevel Linked List
+Subtask: Flatten a Linked List with Sub-linked Lists (sorted merge)
+Subtask: Rotate a Linked List
+Subtask: Swap Nodes in Pairs
+Subtask: XOR Linked List
+Subtask: LRU Cache
+Subtask: LFU Cache
+
+Task: Phase 7 — Stack & Queue
+Description: Learn stack/queue based patterns including monotonic structures, used in histogram, span, and expression evaluation problems.
+Priority: medium
+Labels: Stack, Queue
+Subtask: Stack Basics
+Subtask: Queue Basics
+Subtask: Stack using Queue / Queue using Stack
+Subtask: Monotonic Stack
+Subtask: Monotonic Queue / Deque
+Subtask: Circular Queue
+Subtask: Min Stack
+Subtask: Max Stack
+Subtask: Next Greater Element
+Subtask: Next Smaller Element
+Subtask: Previous Greater/Smaller Element
+Subtask: Largest Rectangle in Histogram
+Subtask: Maximal Rectangle in Binary Matrix
+Subtask: Valid Parentheses / Balanced Brackets
+Subtask: Remove Invalid Parentheses
+Subtask: Sliding Window Maximum (Deque based)
+Subtask: Celebrity Problem
+Subtask: Stock Span Problem
+Subtask: Infix to Postfix / Prefix Conversion
+Subtask: Evaluate Postfix/Prefix Expression
+Subtask: LRU using Stack/Queue combos (design-based)
+
+Task: Phase 8 — Trees
+Description: Cover binary trees, BSTs, and advanced tree data structures (segment tree, trie, HLD, centroid decomposition) for hierarchical and range-query problems.
+Priority: high
+Labels: Trees, Advanced
+Subtask: Binary Tree Basics
+Subtask: Tree DFS Inorder Preorder Postorder Recursive
+Subtask: Tree DFS Iterative using Stack
+Subtask: Tree BFS Level Order using Queue
+Subtask: Zigzag / Spiral Level Order Traversal
+Subtask: Vertical Order Traversal
+Subtask: Diagonal Traversal
+Subtask: Boundary Traversal
+Subtask: Morris Traversal (Inorder/Preorder)
+Subtask: Height Diameter Balance Check
+Subtask: Maximum Path Sum in Binary Tree
+Subtask: Tree Serialization/Deserialization
+Subtask: Symmetric Tree Check
+Subtask: Same Tree / Identical Tree Check
+Subtask: Mirror a Binary Tree
+Subtask: Invert a Binary Tree
+Subtask: Construct Tree from Inorder+Preorder / Inorder+Postorder
+Subtask: Lowest Common Ancestor Recursive
+Subtask: LCA using Binary Lifting
+Subtask: LCA in BST
+Subtask: Euler Tour of a Tree
+Subtask: BST Insert Search Delete
+Subtask: BST Validate Kth Smallest
+Subtask: Convert BST to Sorted Doubly Linked List
+Subtask: Floor and Ceil in BST
+Subtask: Two Sum in BST
+Subtask: Recover BST (Swapped Nodes)
+Subtask: Segment Tree
+Subtask: Segment Tree with Lazy Propagation
+Subtask: Persistent Segment Tree
+Subtask: Merge Sort Tree
+Subtask: Fenwick Tree / BIT
+Subtask: 2D Fenwick Tree (BIT)
+Subtask: Sparse Table
+Subtask: Trie (Prefix Tree)
+Subtask: Trie with Bitmasking
+Subtask: Centroid Decomposition
+Subtask: Heavy-Light Decomposition
+Subtask: Binary Indexed Tree for Range Update Range Query
+
+Task: Phase 9 — Heap
+Description: Apply priority queue based patterns for Top-K, merging, scheduling, and median-finding problems.
+Priority: medium
+Labels: Heap, Priority Queue
+Subtask: Min Heap / Max Heap Basics
+Subtask: Priority Queue Operations
+Subtask: Heapify (Build Heap)
+Subtask: Heap Sort
+Subtask: Top K Elements Pattern
+Subtask: Kth Largest/Smallest
+Subtask: K Closest Points to Origin
+Subtask: Merge K Sorted Lists/Arrays
+Subtask: Two Heaps Pattern
+Subtask: Median Finder (Running Median)
+Subtask: Task Scheduler (Heap-based Greedy)
+Subtask: Rearrange String K Distance Apart
+
+Task: Phase 10 — Graphs
+Description: The largest and most critical phase — covering traversal, shortest paths, MST, flow, and connectivity algorithms for graph-based problem solving.
+Priority: high
+Labels: Graphs, Advanced
+Subtask: Graph Representation (Adjacency List/Matrix)
+Subtask: BFS on Graph
+Subtask: DFS on Graph
+Subtask: Flood Fill / Island Problems
+Subtask: Number of Islands
+Subtask: Number of Distinct Islands
+Subtask: Rotten Oranges (Multi-source BFS)
+Subtask: Multi-source BFS
+Subtask: 0-1 BFS
+Subtask: Bidirectional BFS
+Subtask: Cycle Detection Undirected
+Subtask: Cycle Detection Directed
+Subtask: Topological Sort BFS Kahn's Algorithm
+Subtask: Topological Sort DFS
+Subtask: Course Schedule Pattern (Topo Sort Application)
+Subtask: Union Find / DSU Basics
+Subtask: DSU with Path Compression
+Subtask: DSU with Union by Rank/Size
+Subtask: Number of Connected Components
+Subtask: Bipartite Check
+Subtask: Strongly Connected Components Kosaraju's
+Subtask: Strongly Connected Components Tarjan's
+Subtask: Articulation Points
+Subtask: Bridges (Tarjan's Bridge-Finding)
+Subtask: Euler Path and Euler Circuit Detection
+Subtask: Eulerian Path Construction (Hierholzer's Algorithm)
+Subtask: Dijkstra's Algorithm
+Subtask: Dijkstra with Path Reconstruction
+Subtask: Bellman-Ford Algorithm
+Subtask: Floyd-Warshall Algorithm
+Subtask: Johnson's Algorithm
+Subtask: Prim's Algorithm
+Subtask: Kruskal's Algorithm
+Subtask: A* Search Algorithm
+Subtask: Word Ladder (BFS Graph Application)
+Subtask: Max Flow — Ford-Fulkerson
+Subtask: Max Flow — Edmonds-Karp
+Subtask: Max Flow — Dinic's Algorithm
+Subtask: Min Cut (Max-Flow Min-Cut Theorem)
+Subtask: Bipartite Matching (Hopcroft-Karp)
+Subtask: Hungarian Algorithm (Assignment Problem)
+Subtask: Graph Coloring
+Subtask: Shortest Path in DAG
+Subtask: Number of Ways to Reach Destination (Shortest Path Count)
+Subtask: Minimum Spanning Tree Variants (Second MST, MST with constraints)
+
+Task: Phase 11 — Dynamic Programming
+Description: Master optimization via subproblems — one of the hardest and most tested topics in competitive programming and technical interviews.
+Priority: high
+Labels: DP, Advanced
+Subtask: 1D DP Basics
+Subtask: Climbing Stairs Pattern
+Subtask: House Robber Pattern
+Subtask: DP on Arrays
+Subtask: DP on Strings
+Subtask: Longest Common Subsequence
+Subtask: Longest Common Substring
+Subtask: Shortest Common Supersequence
+Subtask: Edit Distance
+Subtask: Wildcard Matching
+Subtask: Regular Expression Matching (DP)
+Subtask: Longest Palindromic Subsequence
+Subtask: Longest Palindromic Substring (DP approach)
+Subtask: Longest Increasing Subsequence (Basic O(n^2))
+Subtask: Longest Increasing Subsequence (Binary Search Optimized O(n log n))
+Subtask: Longest Bitonic Subsequence
+Subtask: Maximum Sum Increasing Subsequence
+Subtask: Knapsack 0/1
+Subtask: Unbounded Knapsack
+Subtask: Subset Sum Problem
+Subtask: Partition Equal Subset Sum
+Subtask: Minimum Subset Sum Difference
+Subtask: Count Subsets with Given Sum
+Subtask: Coin Change (Min Coins)
+Subtask: Coin Change (Count Ways)
+Subtask: Rod Cutting Problem
+Subtask: DP on Grids
+Subtask: Unique Paths in Grid
+Subtask: Minimum Path Sum in Grid
+Subtask: Cherry Pickup Pattern
+Subtask: DP with Bitmask
+Subtask: Traveling Salesman Problem (Bitmask DP)
+Subtask: DP on Trees
+Subtask: Diameter of Tree (DP on Tree)
+Subtask: Interval DP
+Subtask: Matrix Chain Multiplication
+Subtask: Burst Balloons
+Subtask: Palindrome Partitioning DP (Min Cuts)
+Subtask: Digit DP
+Subtask: Probability / Expected Value DP
+Subtask: DP + Binary Search
+Subtask: Meet in the Middle
+Subtask: Egg Dropping Puzzle
+Subtask: Boolean Parenthesization
+Subtask: DP on Subsequences (General Framework)
+
+Task: Phase 12 — Greedy
+Description: Study local-optimal-choice based algorithms used for scheduling, resource allocation, and optimization problems.
+Priority: medium
+Labels: Greedy
+Subtask: Greedy Basics
+Subtask: Interval Scheduling
+Subtask: Activity Selection Problem
+Subtask: Huffman Encoding
+Subtask: Jump Game Pattern
+Subtask: Jump Game II (Min Jumps)
+Subtask: Gas Station Pattern
+Subtask: Fractional Knapsack
+Subtask: Minimum Number of Platforms
+Subtask: Job Sequencing with Deadlines
+Subtask: Candy Distribution Problem
+
+Task: Phase 13 — Strings
+Description: Learn pattern matching and advanced string processing algorithms for search, matching, and substring problems.
+Priority: medium
+Labels: Strings
+Subtask: KMP Algorithm
+Subtask: Z-Algorithm
+Subtask: Rabin-Karp
+Subtask: Aho-Corasick Algorithm
+Subtask: Manacher's Algorithm
+Subtask: Suffix Array
+Subtask: Suffix Array + LCP Array
+Subtask: Suffix Automaton
+Subtask: Longest Palindromic Substring (Expand Around Center)
+Subtask: String Anagram Check
+Subtask: Group Anagrams
+Subtask: Minimum Window Substring
+Subtask: Longest Substring Without Repeating Characters
+Subtask: String Compression
+Subtask: Word Break Problem (String DP)
+Subtask: Valid Parenthesis String
+
+Task: Phase 14 — Bit Manipulation
+Description: Practice bitwise tricks used for optimization, subset enumeration, and low-level problem solving.
+Priority: low
+Labels: Bit Manipulation
+Subtask: Basic Bit Operations
+Subtask: Count Set Bits
+Subtask: Power of 2 Check
+Subtask: XOR Tricks
+Subtask: Single Number Patterns (I, II, III)
+Subtask: Bit Masking for Subsets
+Subtask: Fast Exponentiation
+Subtask: Gray Code
+Subtask: Subset XOR Sum
+
+Task: Phase 15 — Math & Number Theory
+Description: Build number theory foundations used across competitive programming problems, including modular math, primes, and combinatorics.
+Priority: low
+Labels: Math, Number Theory
+Subtask: GCD and LCM
+Subtask: Sieve of Eratosthenes
+Subtask: Segmented Sieve
+Subtask: Prime Factorization (using Sieve/SPF)
+Subtask: Modular Arithmetic
+Subtask: Modular Inverse
+Subtask: Combinatorics nCr (with Modular Inverse)
+Subtask: Catalan Numbers
+Subtask: Matrix Exponentiation
+Subtask: Fibonacci using Matrix Exponentiation
+Subtask: Euler's Totient Function
+Subtask: Chinese Remainder Theorem
+
+Task: Phase 16 — Advanced Patterns
+Description: Explore miscellaneous advanced techniques used in high-difficulty competitive programming problems.
+Priority: low
+Labels: Advanced, Miscellaneous
+Subtask: Divide and Conquer
+Subtask: Sqrt Decomposition
+Subtask: Mo's Algorithm
+Subtask: Ternary Search
+Subtask: Reservoir Sampling
+Subtask: Randomized Algorithms
+Subtask: Geometry Basics (Points, Lines, Distance)
+Subtask: Convex Hull
+Subtask: Line Sweep Algorithm
+Subtask: Closest Pair of Points
+
+Task: Phase 17 — Game Theory
+Description: Understand combinatorial game theory concepts occasionally tested in competitive programming and interviews.
+Priority: low
+Labels: Game Theory
+Subtask: Minimax Basics
+Subtask: Minimax with Alpha-Beta Pruning
+Subtask: Nim Game
+Subtask: Sprague-Grundy Theorem
+Subtask: Game DP
+
+Task: Phase 18 — Design / Implementation Patterns
+Description: Practice multi-structure system design problems commonly asked in technical interviews, combining several data structures into one solution.
+Priority: medium
+Labels: System Design, Implementation
+Subtask: Design HashMap / Custom Data Structures
+Subtask: Design Twitter (Combine Multiple Structures)
+Subtask: Design LFU/LRU Variants (Extended)
+Subtask: Design a Trie-based Autocomplete System
+Subtask: Design a Rate Limiter
+Subtask: Design a Circular Buffer
+Subtask: Design a Snake Game / Simulation-based Problems
+Subtask: Design an LRU-based File System Cache
+
+Stage: In Progress
+
+Stage: Done

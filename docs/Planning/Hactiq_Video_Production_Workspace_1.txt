@@ -1,0 +1,13 @@
+Workspace: Video Production Pipeline
+Description: A content production system for tracking videos from raw idea through scripting, shooting, editing, and publishing — built for consistent output on Instagram Reels and YouTube.
+Color: #ec4899
+
+Stage: Idea Inbox
+
+Stage: Script
+
+Stage: Shoot
+
+Stage: Edit
+
+Stage: Publish

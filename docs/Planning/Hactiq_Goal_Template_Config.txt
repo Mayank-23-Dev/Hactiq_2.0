@@ -1,0 +1,52 @@
+Template: Mayank's Daily Growth Routine
+Description: A daily and weekly goal template covering DSA practice, content creation, Hactiq development, and personal upkeep — built around consistent daily execution across coding, building, and creating.
+
+Goal: Practice DSA Daily
+Category: Learning
+Priority: high
+Notes: Follow the 18-phase roadmap systematically. At least 1-2 problems or one new pattern per day, documented publicly for consistency and accountability.
+
+Goal: Work on Hactiq Development
+Category: Work
+Priority: high
+Notes: Continue building the React + Supabase + dnd-kit productivity dashboard using the "explore first, report back, then fix" agy prompt pattern. Prioritize core features before polish.
+
+Goal: Create Instagram Content (@mayankdev.mov)
+Category: Work
+Priority: high
+Notes: Plan, shoot, and publish tech content for CSE/BTech students consistently. Maintain cinematic, minimal aesthetic — no generic templates.
+
+Goal: Write Blog Posts on mayank-dev.in
+Category: Work
+Priority: medium
+Notes: Reflective, first-person, story-driven posts. No bullet lists. Keep a consistent publishing cadence to build the personal brand.
+
+Goal: Prepare for Sheryians NYC Internship Program
+Category: Work
+Priority: high
+Notes: Follow through on preparation and follow-up work tied to being selected Top 5 of 2,700+ applicants — technical prep, portfolio polish, and networking.
+
+Goal: Maintain LinkedIn Presence
+Category: Work
+Priority: medium
+Notes: Keep profile, skills, and project ordering updated. Post story-driven updates on milestones (internship, projects, certifications).
+
+Goal: Exercise / Physical Activity
+Category: Health
+Priority: medium
+Notes: Build a consistent movement routine to balance long hours of coding and content creation.
+
+Goal: Sleep Schedule Discipline
+Category: Health
+Priority: medium
+Notes: Maintain a consistent sleep and wake time to sustain energy for daily coding + content workload.
+
+Goal: Review and Reflect Weekly
+Category: Personal
+Priority: low
+Notes: Set aside time weekly to review progress across DSA, Hactiq, and content — adjust priorities for the week ahead.
+
+Goal: Explore Kaggle Competitions
+Category: Learning
+Priority: low
+Notes: Continue side exploration of ML-based competitions (e.g. Pokémon TCG AI agent, 3D cell tracking) when time allows outside core priorities.

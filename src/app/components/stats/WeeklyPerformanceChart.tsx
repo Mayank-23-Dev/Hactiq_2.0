@@ -2,7 +2,13 @@
 import { memo } from "react";
 import { format } from "date-fns";
 import {
-  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  Legend,
   ResponsiveContainer
 } from "recharts";
 import { Card, CardHeader, CardTitle, CardContent } from "../ui/card";
@@ -15,33 +21,57 @@ export interface WeeklyChartItem {
 
 interface WeeklyPerformanceChartProps {
   data: WeeklyChartItem[];
+  title?: string;
+  subtitle?: string;
+  timeframe?: "week" | "month" | "all";
 }
 
 export const WeeklyPerformanceChart = memo(function WeeklyPerformanceChart({
-  data
+  data,
+  title = "Performance Breakdown",
+  subtitle,
+  timeframe = "week"
 }: WeeklyPerformanceChartProps) {
+  const isMonthView = timeframe === "month" || data.length > 14;
+
   // Format data for Recharts
   const chartData = data.map(item => ({
     ...item,
-    formattedDate: format(item.date, "MM/dd"),
-    labelDate: format(item.date, "MMM dd, yyyy")
+    formattedDate: isMonthView ? format(item.date, "d") : format(item.date, "MM/dd"),
+    labelDate: format(item.date, "EEE, MMM dd, yyyy")
   }));
 
   // Find max value to configure YAxis domain
   const maxVal = Math.max(...chartData.map(d => Math.max(d.set, d.completed)), 4);
+  const barSize = isMonthView ? 6 : data.length > 10 ? 10 : 20;
+  const barGap = isMonthView ? 1 : 4;
+  const barCategoryGap = isMonthView ? 4 : 12;
+
+  const totalSet = data.reduce((sum, d) => sum + d.set, 0);
+  const totalCompleted = data.reduce((sum, d) => sum + d.completed, 0);
 
   return (
-    <Card className="border border-border bg-card">
-      <CardHeader>
-        <CardTitle className="text-lg font-bold tracking-tight">Weekly Performance</CardTitle>
+    <Card className="border border-border bg-card shadow-sm">
+      <CardHeader className="flex flex-row justify-between items-center pb-2">
+        <div>
+          <CardTitle className="text-lg font-bold tracking-tight">{title}</CardTitle>
+          {subtitle && (
+            <p className="text-xs text-muted-foreground mt-0.5">{subtitle}</p>
+          )}
+        </div>
+        <div className="flex items-center gap-2 text-xs">
+          <span className="px-2 py-0.5 rounded-md bg-primary/10 text-primary font-medium">
+            {totalCompleted}/{totalSet} Done
+          </span>
+        </div>
       </CardHeader>
       <CardContent>
         <div className="h-[300px] w-full">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart
               data={chartData}
-              barGap={4}
-              barCategoryGap={12}
+              barGap={barGap}
+              barCategoryGap={barCategoryGap}
               margin={{ top: 10, right: 10, left: -5, bottom: 0 }}
             >
               <CartesianGrid strokeDasharray="3 3" vertical={false} className="stroke-muted/40" />
@@ -50,6 +80,7 @@ export const WeeklyPerformanceChart = memo(function WeeklyPerformanceChart({
                 axisLine={false}
                 tickLine={false}
                 tickMargin={10}
+                interval={isMonthView ? 1 : 0}
                 className="text-xs font-medium fill-muted-foreground"
               />
               <YAxis
@@ -93,15 +124,15 @@ export const WeeklyPerformanceChart = memo(function WeeklyPerformanceChart({
                 dataKey="set"
                 name="Goals Set"
                 fill="var(--primary)"
-                radius={[4, 4, 0, 0]}
-                barSize={20}
+                radius={[3, 3, 0, 0]}
+                barSize={barSize}
               />
               <Bar
                 dataKey="completed"
                 name="Completed"
                 fill="#10b981"
-                radius={[4, 4, 0, 0]}
-                barSize={20}
+                radius={[3, 3, 0, 0]}
+                barSize={barSize}
               />
             </BarChart>
           </ResponsiveContainer>
