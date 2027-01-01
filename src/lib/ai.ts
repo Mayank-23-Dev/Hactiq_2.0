@@ -183,7 +183,7 @@ async function callOpenAICompatible(
         { role: "user", content: prompt },
       ],
       temperature: 0.5,
-      max_tokens: 1024,
+      max_tokens: 2048,
     }),
   });
 
@@ -219,7 +219,7 @@ async function callGemini(
     body: JSON.stringify({
       system_instruction: { parts: [{ text: systemPrompt }] },
       contents: [{ role: "user", parts: [{ text: prompt }] }],
-      generationConfig: { temperature: 0.5, maxOutputTokens: 1024 },
+      generationConfig: { temperature: 0.5, maxOutputTokens: 2048 },
     }),
   });
 
@@ -256,7 +256,7 @@ async function callAnthropic(
     },
     body: JSON.stringify({
       model,
-      max_tokens: 1024,
+      max_tokens: 2048,
       system: systemPrompt,
       messages: [{ role: "user", content: prompt }],
     }),

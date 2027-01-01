@@ -46,6 +46,13 @@ import {
 import { navItems } from "../../config/navigation";
 import { callGroqAPI } from "../../lib/groq";
 import { isAIConfigured } from "../../lib/ai";
+import {
+  buildCoachSystemPrompt,
+  executeCoachActions,
+  parseCoachOutput,
+  type CoachMessage,
+} from "../../lib/coachAgent";
+import { toast } from "sonner";
 import { useClickOutside } from "../../hooks/useClickOutside";
 import ReactMarkdown from "react-markdown";
 
@@ -325,7 +332,23 @@ export function Layout({ children, title = "Home" }: LayoutProps) {
     groqApiKey,
     goals,
     boards,
+    columns,
+    tasks,
     streakGoals,
+    checklists,
+    templates,
+    customConfig,
+    addGoal,
+    updateGoal,
+    deleteGoal,
+    toggleGoal,
+    addStreakGoal,
+    updateStreakGoal,
+    addChecklist,
+    updateChecklist,
+    createTask,
+    updateTask,
+    addTemplate,
     isFriendView,
     viewingFriendDashboard,
     switchToPersonalDashboard,
@@ -402,29 +425,17 @@ export function Layout({ children, title = "Home" }: LayoutProps) {
   };
 
   // AI Coach state
+  const COACH_GREETING =
+    "Hi! I'm Hactiq Coach. I can add or edit goals, mark today's tasks done, create habits & checklists, add board tasks, and share live insights.";
   const [isCoachOpen, setIsCoachOpen] = useState(
     () => localStorage.getItem("hactiq_coach_open") === "true"
   );
-  const [messages, setMessages] = useState<{ role: "user" | "assistant"; content: string }[]>(() => {
+  const [messages, setMessages] = useState<CoachMessage[]>(() => {
     try {
       const stored = localStorage.getItem("hactiq_coach_messages");
-      return stored
-        ? JSON.parse(stored)
-        : [
-            {
-              role: "assistant",
-              content:
-                "Hi! I'm Hactiq Coach. Tell me what habit, goal, or focus block you want to plan today.",
-            },
-          ];
+      return stored ? JSON.parse(stored) : [{ role: "assistant", content: COACH_GREETING }];
     } catch {
-      return [
-        {
-          role: "assistant",
-          content:
-            "Hi! I'm Hactiq Coach. Tell me what habit, goal, or focus block you want to plan today.",
-        },
-      ];
+      return [{ role: "assistant", content: COACH_GREETING }];
     }
   });
   const [inputMessage, setInputMessage] = useState("");
@@ -499,24 +510,12 @@ export function Layout({ children, title = "Home" }: LayoutProps) {
     [goals, boards, streakGoals, notifEnabledFlag]
   );
 
-  const userContextPrompt = useMemo(() => {
-    if (!goals || goals.length === 0) return "No active or completed goals yet.";
-    const activeGoals = goals.filter((g) => !g.completed);
-    const completedGoals = goals.filter((g) => g.completed);
-    const activeStreaks = streakGoals ? streakGoals.filter((s) => s.active) : [];
-    return `User Profile Progress Context:
-- Active goals: ${activeGoals.slice(0, 5).map((g) => g.title).join(", ") || "None"}
-- Completed goals: ${completedGoals.slice(0, 5).map((g) => g.title).join(", ") || "None"}
-- Streak habits currently active: ${activeStreaks.map((s) => s.title).join(", ") || "None"}
-- Total goals completed: ${completedGoals.length}`;
-  }, [goals, streakGoals]);
-
-  const handleSendCoachMessage = async (e?: React.SyntheticEvent) => {
+  const handleSendCoachMessage = async (e?: React.SyntheticEvent, overrideText?: string) => {
     if (e) e.preventDefault();
-    if (!inputMessage.trim() || isCoachLoading) return;
+    const userMsg = (overrideText ?? inputMessage).trim();
+    if (!userMsg || isCoachLoading) return;
 
-    const userMsg = inputMessage.trim();
-    setInputMessage("");
+    if (!overrideText) setInputMessage("");
     setMessages((prev) => [...prev, { role: "user", content: userMsg }]);
     setIsCoachLoading(true);
 
@@ -525,27 +524,71 @@ export function Layout({ children, title = "Home" }: LayoutProps) {
         throw new Error("Configure an AI provider key in Settings → AI Coach.");
       }
 
-      const systemPrompt = `You are Hactiq Coach, a dedicated Habit & Productivity Coach. You ONLY help with: Habits, Productivity, Focus, Consistency, Goal tracking, Daily routines, Time management, Self-improvement, and Personal discipline.
+      const snapshot = {
+        goals: goals || [],
+        streakGoals: streakGoals || [],
+        checklists: checklists || [],
+        templates: templates || [],
+        boards: boards || [],
+        columns: columns || [],
+        tasks: tasks || [],
+        customConfig,
+        isFriendView,
+        userName: userProfile?.name,
+      };
 
-${userContextPrompt}
-
-Be concise (under 3-4 sentences), direct, and practical. Use bullet points and **bold** terms when helpful.`;
-
+      const systemPrompt = buildCoachSystemPrompt(snapshot);
       const historyContext = messages
         .slice(-6)
         .map((m) => `${m.role === "user" ? "User" : "Coach"}: ${m.content}`)
         .join("\n");
-      const fullPrompt = `${historyContext}\nUser: ${userMsg}\nCoach:`;
+      const fullPrompt = historyContext
+        ? `${historyContext}\nUser: ${userMsg}\nRespond with JSON only:`
+        : `User: ${userMsg}\nRespond with JSON only:`;
 
-      const response = await callGroqAPI(fullPrompt, systemPrompt, groqApiKey);
-      setMessages((prev) => [...prev, { role: "assistant", content: response }]);
+      const rawResponse = await callGroqAPI(fullPrompt, systemPrompt, groqApiKey);
+      const parsed = parseCoachOutput(rawResponse);
+
+      const actionResults = executeCoachActions(parsed.actions, snapshot, {
+        addGoal,
+        updateGoal,
+        deleteGoal,
+        toggleGoal,
+        addStreakGoal,
+        updateStreakGoal,
+        addChecklist,
+        updateChecklist,
+        createTask,
+        updateTask,
+        addTemplate,
+      });
+
+      const okCount = actionResults.filter((r) => r.ok).length;
+      if (okCount > 0) {
+        toast.success(
+          okCount === 1
+            ? actionResults.find((r) => r.ok)?.label || "Updated workspace"
+            : `Coach completed ${okCount} actions`
+        );
+      }
+
+      setMessages((prev) => [
+        ...prev,
+        {
+          role: "assistant",
+          content: parsed.reply,
+          actions: actionResults.length > 0 ? actionResults : undefined,
+        },
+      ]);
     } catch (err: any) {
       console.error("Hactiq Coach API Error:", err);
       setMessages((prev) => [
         ...prev,
         {
           role: "assistant",
-          content: "Hactiq Coach is temporarily unavailable. Check your Groq API key in Settings.",
+          content:
+            err?.message ||
+            "Hactiq Coach is temporarily unavailable. Check your AI provider settings in Settings → AI Coach.",
         },
       ]);
     } finally {
@@ -554,8 +597,83 @@ Be concise (under 3-4 sentences), direct, and practical. Use bullet points and *
   };
 
   const handleClearCoach = () => {
-    setMessages([{ role: "assistant", content: "Chat cleared. What should we focus on next?" }]);
+    setMessages([{ role: "assistant", content: "Chat cleared. Ask for insights or tell me what to add, edit, or mark done." }]);
   };
+
+  const coachQuickChips = [
+    { label: "My insights", prompt: "Give me a concise summary of my live insights and streak.", send: true },
+    { label: "Today's status", prompt: "What goals do I have left for today?", send: true },
+    { label: "Add habit", prompt: "Add a daily habit: ", send: false },
+    { label: "Checklist", prompt: "Create a checklist for ", send: false },
+  ];
+
+  const renderCoachMessages = (bubbleMutedClass: string) => (
+    <>
+      {messages.map((m, idx) => (
+        <div
+          key={idx}
+          className={`flex flex-col gap-1.5 ${m.role === "user" ? "items-end" : "items-start"}`}
+        >
+          <div
+            className={`max-w-[90%] rounded-[10px] px-3 py-2 text-[12.5px] leading-relaxed border ${
+              m.role === "user"
+                ? "bg-[#2563eb] text-white border-[#2563eb]"
+                : `${bubbleMutedClass} border-border text-foreground`
+            }`}
+          >
+            {m.role === "user" ? (
+              <p className="whitespace-pre-wrap">{m.content}</p>
+            ) : (
+              <div className="prose prose-sm dark:prose-invert max-w-none leading-relaxed [&>p]:my-1 [&>ul]:my-1 [&>ul]:pl-4">
+                <ReactMarkdown>{m.content}</ReactMarkdown>
+              </div>
+            )}
+          </div>
+          {m.actions && m.actions.length > 0 && (
+            <div className="flex flex-col gap-1 max-w-[90%] w-full">
+              {m.actions.map((act, aIdx) => (
+                <div
+                  key={aIdx}
+                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded-[7px] border text-[11px] leading-snug ${
+                    act.ok
+                      ? "bg-[#16a34a]/10 border-[#16a34a]/25 text-foreground"
+                      : "bg-destructive/10 border-destructive/25 text-destructive"
+                  }`}
+                >
+                  {act.ok ? (
+                    <CheckCircle2 size={12} className="text-[#16a34a] shrink-0" strokeWidth={1.8} />
+                  ) : (
+                    <AlertTriangle size={12} className="text-destructive shrink-0" strokeWidth={1.8} />
+                  )}
+                  <span className="truncate">{act.label}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      ))}
+      {messages.length <= 1 && !isCoachLoading && (
+        <div className="flex flex-wrap gap-1.5 pt-1">
+          {coachQuickChips.map((chip) => (
+            <button
+              key={chip.label}
+              type="button"
+              onClick={() => {
+                if (chip.send) {
+                  handleSendCoachMessage(undefined, chip.prompt);
+                } else {
+                  setInputMessage(chip.prompt);
+                }
+              }}
+              className="px-2.5 py-1 rounded-full border border-border bg-card hover:bg-muted text-[11px] font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+            >
+              {chip.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </>
+  );
 
   const handleLogout = async () => {
     await logout();
@@ -837,33 +955,12 @@ Be concise (under 3-4 sentences), direct, and practical. Use bullet points and *
               </div>
 
               <div className="flex-1 overflow-y-auto p-3.5 space-y-2.5">
-                {messages.map((m, idx) => (
-                  <div
-                    key={idx}
-                    className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}
-                  >
-                    <div
-                      className={`max-w-[88%] rounded-[10px] px-3 py-2 text-[12.5px] leading-relaxed border ${
-                        m.role === "user"
-                          ? "bg-[#2563eb] text-white border-[#2563eb]"
-                          : "bg-card border-border text-foreground"
-                      }`}
-                    >
-                      {m.role === "user" ? (
-                        <p className="whitespace-pre-wrap">{m.content}</p>
-                      ) : (
-                        <div className="prose prose-sm dark:prose-invert max-w-none leading-relaxed [&>p]:my-1 [&>ul]:my-1">
-                          <ReactMarkdown>{m.content}</ReactMarkdown>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                ))}
+                {renderCoachMessages("bg-card")}
                 {isCoachLoading && (
                   <div className="flex justify-start">
                     <div className="bg-card border border-border rounded-[10px] px-3 py-2 flex items-center gap-2 text-[12px] text-muted-foreground">
                       <Loader2 className="w-3.5 h-3.5 animate-spin text-[#2563eb]" />
-                      <span>Thinking...</span>
+                      <span>Working...</span>
                     </div>
                   </div>
                 )}
@@ -876,7 +973,7 @@ Be concise (under 3-4 sentences), direct, and practical. Use bullet points and *
                     value={inputMessage}
                     onChange={(e) => setInputMessage(e.target.value)}
                     onKeyDown={handleKeyDown}
-                    placeholder="Ask your coach..."
+                    placeholder="Ask or tell Coach to act..."
                     disabled={isCoachLoading}
                     rows={1}
                     className="w-full min-h-[38px] max-h-28 py-2 pl-3 pr-10 bg-card border border-border rounded-[8px] text-[12.5px] text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-[#2563eb]/20 focus:border-[#2563eb] resize-none"
@@ -924,33 +1021,12 @@ Be concise (under 3-4 sentences), direct, and practical. Use bullet points and *
           </div>
 
           <div className="flex-1 overflow-y-auto p-3.5 space-y-2.5">
-            {messages.map((m, idx) => (
-              <div
-                key={idx}
-                className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}
-              >
-                <div
-                  className={`max-w-[88%] rounded-[10px] px-3 py-2 text-[12.5px] leading-relaxed border ${
-                    m.role === "user"
-                      ? "bg-[#2563eb] text-white border-[#2563eb]"
-                      : "bg-muted border-border text-foreground"
-                  }`}
-                >
-                  {m.role === "user" ? (
-                    <p className="whitespace-pre-wrap">{m.content}</p>
-                  ) : (
-                    <div className="prose prose-sm dark:prose-invert max-w-none leading-relaxed">
-                      <ReactMarkdown>{m.content}</ReactMarkdown>
-                    </div>
-                  )}
-                </div>
-              </div>
-            ))}
+            {renderCoachMessages("bg-muted")}
             {isCoachLoading && (
               <div className="flex justify-start">
                 <div className="bg-muted border border-border rounded-[10px] px-3 py-2 flex items-center gap-2 text-[12px] text-muted-foreground">
                   <Loader2 className="w-3.5 h-3.5 animate-spin text-[#2563eb]" />
-                  <span>Thinking...</span>
+                  <span>Working...</span>
                 </div>
               </div>
             )}
@@ -962,7 +1038,7 @@ Be concise (under 3-4 sentences), direct, and practical. Use bullet points and *
                 value={inputMessage}
                 onChange={(e) => setInputMessage(e.target.value)}
                 onKeyDown={handleKeyDown}
-                placeholder="Ask your coach..."
+                placeholder="Ask or tell Coach to act..."
                 disabled={isCoachLoading}
                 rows={1}
                 className="w-full min-h-[38px] max-h-28 py-2 pl-3 pr-10 bg-background border border-border rounded-[8px] text-[12.5px] text-foreground focus:outline-none focus:ring-2 focus:ring-[#2563eb]/20 focus:border-[#2563eb] resize-none"
