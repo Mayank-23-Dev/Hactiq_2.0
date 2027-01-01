@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
+import { useNavigate } from "react-router";
 import { Layout } from "../Layout";
 import { useApp, Goal, Priority } from "../../store";
 import { 
@@ -25,6 +26,7 @@ import { EditGoalDialog } from "./EditGoalDialog";
 import { PriorityBadge } from "./Shared";
 
 export function GoalTracker() {
+  const navigate = useNavigate();
   const { 
     goals, addGoal, toggleGoal, deleteGoal, updateGoal, updateGoalProgress,
     dailyMetadata, templates, addTemplate,
@@ -51,6 +53,15 @@ export function GoalTracker() {
   const [showTemplatePicker, setShowTemplatePicker] = useState(false);
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
   const [checkedPickerItems, setCheckedPickerItems] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    if (!showTemplatePicker) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setShowTemplatePicker(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [showTemplatePicker]);
   const [isParsing, setIsParsing] = useState(false);
   const [isCategorizing, setIsCategorizing] = useState(false);
   const [isListening, setIsListening] = useState(false);
@@ -216,15 +227,15 @@ export function GoalTracker() {
         if (similarCompleted + 1 === 3) {
           const tExists = templates.some(t => t.name.toLowerCase() === goal.title.toLowerCase());
           if (!tExists) {
-            toast("Recurring goal detected!", {
-              description: `You've completed "${goal.title}" 3 times. Create a template?`,
+            toast("Recurring goal detected", {
+              description: `You've completed "${goal.title}" 3 times. Save it as a plan in Goals?`,
               action: {
-                label: "Create Template",
+                label: "Save plan",
                 onClick: () => {
-                  addTemplate(goal.title, "Automatically generated from your recurring tasks.", [
+                  addTemplate(goal.title, "Automatically saved from your recurring goals.", [
                     { title: goal.title, category: goal.category, priority: goal.priority, notes: "" }
                   ]);
-                  toast.success("Template created!");
+                  toast.success("Plan saved to Goals!");
                 }
               }
             });
@@ -277,7 +288,7 @@ export function GoalTracker() {
     if (t.dueDate) {
       const isExpired = new Date(`${t.dueDate}T23:59:59`).getTime() < Date.now();
       if (isExpired) {
-        toast.error(`Template "${t.name}" expired on ${t.dueDate} and cannot be added.`);
+        toast.error(`Plan "${t.name}" expired on ${t.dueDate} and cannot be added.`);
         return;
       }
     }
@@ -725,36 +736,70 @@ export function GoalTracker() {
         ) : null}
       </div>
 
-      {/* Template Picker Modal */}
+      {/* Import from Goals Plan Modal */}
       {showTemplatePicker && (() => {
+        const closePicker = () => setShowTemplatePicker(false);
+
         if (!selectedTemplateId) {
           return createPortal(
-            <div className="fixed inset-0 bg-black/25 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
-              <div className="bg-card rounded-2xl shadow-2xl max-w-2xl lg:max-w-3xl w-full p-6 sm:p-7 border border-border flex flex-col max-h-[85vh]">
-                <div className="flex justify-between items-center mb-4 shrink-0">
+            <div
+              className="fixed inset-0 bg-black/45 backdrop-blur-md z-[100] flex items-center justify-center p-4"
+              onClick={(e) => {
+                if (e.target === e.currentTarget) closePicker();
+              }}
+            >
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-label="Import from Goals"
+                className="bg-card rounded-[14px] border border-border shadow-2xl max-w-xl w-full p-5 sm:p-6 flex flex-col max-h-[82vh]"
+              >
+                <div className="flex items-start justify-between gap-3 pb-4 border-b border-border shrink-0">
                   <div>
-                    <h2 className="text-xl font-bold text-foreground">Select Template</h2>
-                    <p className="text-xs text-muted-foreground mt-0.5">Choose a routine template to preview and add goals to today</p>
+                    <h2 className="text-[16px] font-semibold text-foreground tracking-tight">
+                      Import from Goals
+                    </h2>
+                    <p className="text-[12px] text-muted-foreground mt-0.5">
+                      Choose a monthly or reusable plan to add goals to Today.
+                    </p>
                   </div>
-                  <button 
-                    onClick={() => setShowTemplatePicker(false)}
-                    className="p-1.5 rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground cursor-pointer transition"
+                  <button
+                    type="button"
+                    onClick={closePicker}
+                    className="w-7 h-7 flex items-center justify-center rounded-[6px] hover:bg-muted text-muted-foreground hover:text-foreground cursor-pointer transition-colors shrink-0"
+                    aria-label="Close"
                   >
-                    <X size={20} />
+                    <X size={16} strokeWidth={1.6} />
                   </button>
                 </div>
-                
-                <div className="space-y-3 overflow-y-auto pr-1 flex-1">
+
+                <div className="space-y-2 overflow-y-auto py-4 pr-0.5 flex-1">
                   {templates.length === 0 ? (
-                    <p className="text-muted-foreground italic text-center py-8">
-                      No templates available. Create one in Templates view.
-                    </p>
+                    <div className="py-10 px-4 text-center space-y-2.5">
+                      <p className="text-[13px] font-medium text-foreground">No plans yet</p>
+                      <p className="text-[12px] text-muted-foreground max-w-xs mx-auto leading-relaxed">
+                        Create a monthly or reusable plan on the Goals page, then pull items straight into Today.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          closePicker();
+                          navigate("/goals");
+                        }}
+                        className="mt-1 inline-flex items-center gap-1.5 h-8 px-3.5 rounded-[8px] border border-border bg-background hover:bg-muted text-[12px] font-medium text-foreground transition-colors cursor-pointer"
+                      >
+                        Open Goals
+                        <ArrowRight size={13} strokeWidth={1.6} />
+                      </button>
+                    </div>
                   ) : (
                     templates.map(t => {
                       const isExpired = t.dueDate ? new Date(`${t.dueDate}T23:59:59`).getTime() < Date.now() : false;
+                      const itemCount = (t.items || []).length;
                       return (
-                        <button 
-                          key={t.id} 
+                        <button
+                          key={t.id}
+                          type="button"
                           onClick={() => {
                             setSelectedTemplateId(t.id);
                             const initialChecks: Record<string, boolean> = {};
@@ -763,38 +808,54 @@ export function GoalTracker() {
                             });
                             setCheckedPickerItems(initialChecks);
                           }}
-                          className={`w-full text-left p-4 hover:bg-accent border rounded-xl transition flex flex-col gap-1 cursor-pointer ${
-                            isExpired ? "border-red-500/20 bg-red-500/[0.02]" : "border-border"
+                          className={`w-full text-left px-4 py-3 rounded-[10px] border transition-colors flex items-center justify-between gap-3 cursor-pointer ${
+                            isExpired
+                              ? "border-destructive/25 bg-destructive/5 hover:bg-destructive/10"
+                              : "border-border bg-background/40 hover:bg-muted/50"
                           }`}
                         >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-extrabold text-foreground">{t.name}</span>
-                            {t.dueDate && (
-                              <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-md flex items-center gap-1 ${
-                                isExpired ? "bg-red-500/15 text-red-600 dark:text-red-400 border border-red-500/30" : "bg-primary/10 text-primary border border-primary/20"
-                              }`}>
-                                <Clock size={11} />
-                                {isExpired ? `Expired (${t.dueDate})` : `Due ${t.dueDate}`}
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-[13px] font-medium text-foreground truncate">
+                                {t.name}
                               </span>
+                              {t.dueDate && (
+                                <span
+                                  className={`text-[10px] font-mono px-2 py-0.5 rounded-full inline-flex items-center gap-1 border ${
+                                    isExpired
+                                      ? "bg-destructive/10 text-destructive border-destructive/25"
+                                      : "bg-muted text-muted-foreground border-border"
+                                  }`}
+                                >
+                                  <Clock size={10} strokeWidth={1.6} />
+                                  {isExpired ? `Expired ${t.dueDate}` : `Due ${t.dueDate}`}
+                                </span>
+                              )}
+                            </div>
+                            {t.description && (
+                              <p className="text-[12px] text-muted-foreground line-clamp-1 mt-0.5">
+                                {t.description}
+                              </p>
                             )}
                           </div>
-                          {t.description && (
-                            <div className="text-xs text-muted-foreground line-clamp-1">{t.description}</div>
-                          )}
-                          <div className="text-[10px] text-primary/80 font-bold bg-primary/5 border border-primary/10 rounded px-1.5 py-0.5 mt-2 self-start uppercase tracking-wider">
-                            {(t.items || []).length} {(t.items || []).length === 1 ? "goal" : "goals"}
-                          </div>
+                          <span className="text-[11px] font-mono text-muted-foreground tabular-nums shrink-0">
+                            {itemCount} {itemCount === 1 ? "goal" : "goals"}
+                          </span>
                         </button>
                       );
                     })
                   )}
                 </div>
-                <button 
-                  onClick={() => setShowTemplatePicker(false)}
-                  className="mt-4 w-full py-2.5 bg-secondary text-secondary-foreground hover:bg-secondary/80 rounded-lg transition cursor-pointer font-semibold text-sm"
-                >
-                  Close
-                </button>
+
+                <div className="pt-3 border-t border-border flex items-center justify-end gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={closePicker}
+                    className="h-8 px-3.5 rounded-[8px] border border-border bg-card hover:bg-muted text-[12px] font-medium text-foreground transition-colors cursor-pointer"
+                  >
+                    Close
+                  </button>
+                </div>
               </div>
             </div>,
             document.body
@@ -806,90 +867,124 @@ export function GoalTracker() {
             return null;
           }
           const isExpired = t.dueDate ? new Date(`${t.dueDate}T23:59:59`).getTime() < Date.now() : false;
+          const selectedCount = (t.items || []).filter(item => checkedPickerItems[item.id] !== false).length;
 
           return createPortal(
-            <div className="fixed inset-0 bg-black/25 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
-              <div className="bg-card rounded-2xl shadow-2xl max-w-3xl lg:max-w-4xl w-full p-6 sm:p-8 border border-border flex flex-col max-h-[88vh]">
-                <div className="flex items-center gap-3 mb-3 shrink-0">
-                  <button 
+            <div
+              className="fixed inset-0 bg-black/45 backdrop-blur-md z-[100] flex items-center justify-center p-4"
+              onClick={(e) => {
+                if (e.target === e.currentTarget) closePicker();
+              }}
+            >
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-label={t.name}
+                className="bg-card rounded-[14px] border border-border shadow-2xl max-w-2xl w-full p-5 sm:p-6 flex flex-col max-h-[84vh]"
+              >
+                <div className="flex items-start gap-2.5 pb-4 border-b border-border shrink-0">
+                  <button
+                    type="button"
                     onClick={() => setSelectedTemplateId(null)}
-                    className="p-2 text-muted-foreground hover:text-foreground hover:bg-accent rounded-xl transition cursor-pointer"
-                    title="Back to templates list"
+                    className="mt-0.5 w-7 h-7 flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted rounded-[6px] transition-colors cursor-pointer shrink-0"
+                    title="Back to plans"
                   >
-                    <ArrowLeft size={18} />
+                    <ArrowLeft size={16} strokeWidth={1.6} />
                   </button>
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between gap-3 flex-wrap">
-                      <h2 className="text-xl sm:text-2xl font-black text-foreground truncate">{t.name}</h2>
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <h2 className="text-[16px] font-semibold text-foreground truncate tracking-tight">
+                        {t.name}
+                      </h2>
                       {t.dueDate && (
-                        <span className={`text-[11px] font-bold px-2.5 py-1 rounded-lg flex items-center gap-1.5 shrink-0 ${
-                          isExpired ? "bg-red-500/15 text-red-600 dark:text-red-400 border border-red-500/30" : "bg-primary/10 text-primary border border-primary/20"
-                        }`}>
-                          <Clock size={12} />
-                          {isExpired ? `Expired: ${t.dueDate}` : `Due: ${t.dueDate}`}
+                        <span
+                          className={`text-[10px] font-mono px-2 py-0.5 rounded-full inline-flex items-center gap-1 border shrink-0 ${
+                            isExpired
+                              ? "bg-destructive/10 text-destructive border-destructive/25"
+                              : "bg-muted text-muted-foreground border-border"
+                          }`}
+                        >
+                          <Clock size={10} strokeWidth={1.6} />
+                          {isExpired ? `Expired ${t.dueDate}` : `Due ${t.dueDate}`}
                         </span>
                       )}
                     </div>
-                    <p className="text-xs text-muted-foreground mt-0.5">Preview and select the quantitative goals you want to add to today's schedule</p>
+                    <p className="text-[12px] text-muted-foreground mt-0.5">
+                      Select the goals you want to add to Today.
+                    </p>
                   </div>
+                  <button
+                    type="button"
+                    onClick={closePicker}
+                    className="w-7 h-7 flex items-center justify-center rounded-[6px] hover:bg-muted text-muted-foreground hover:text-foreground cursor-pointer transition-colors shrink-0"
+                    aria-label="Close"
+                  >
+                    <X size={16} strokeWidth={1.6} />
+                  </button>
                 </div>
 
                 {isExpired && (
-                  <div className="text-xs font-semibold text-red-600 dark:text-red-400 bg-red-500/10 border border-red-500/20 p-3 rounded-xl mb-3 shrink-0">
-                    This template expired on {t.dueDate} and can no longer be added to your daily goals.
+                  <div className="mt-3 text-[12px] text-destructive bg-destructive/10 border border-destructive/25 px-3 py-2.5 rounded-[8px] shrink-0">
+                    This plan expired on {t.dueDate} and cannot be added to Today.
                   </div>
                 )}
 
                 {t.description && (
-                  <p className="text-xs text-muted-foreground mb-4 bg-muted/40 p-3 rounded-xl border border-border/40 shrink-0">
+                  <p className="mt-3 text-[12px] text-muted-foreground bg-muted/30 px-3 py-2.5 rounded-[8px] border border-border shrink-0">
                     {t.description}
                   </p>
                 )}
-                
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 overflow-y-auto pr-1 flex-1 [scrollbar-width:thin]">
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2 overflow-y-auto py-4 pr-0.5 flex-1 [scrollbar-width:thin]">
                   {(t.items || []).map(item => {
                     const isChecked = checkedPickerItems[item.id] !== false;
                     const hasMetric = item.targetValue !== undefined && item.targetValue > (item.startValue ?? 0);
+                    const catLabel =
+                      customConfig.categories.find(c => c.id.toLowerCase() === (item.category || "").toLowerCase())?.name ||
+                      item.category;
+
                     return (
-                      <div 
-                        key={item.id} 
+                      <div
+                        key={item.id}
                         onClick={() => {
                           setCheckedPickerItems(prev => ({
                             ...prev,
                             [item.id]: !isChecked
                           }));
                         }}
-                        className={`flex items-start gap-3 p-4 rounded-xl border transition cursor-pointer select-none ${
-                          isChecked 
-                            ? "bg-muted/30 border-primary/30 shadow-xs" 
-                            : "bg-muted/10 border-border/40 opacity-60"
+                        className={`flex items-start gap-2.5 p-3 rounded-[10px] border transition-colors cursor-pointer select-none ${
+                          isChecked
+                            ? "bg-muted/35 border-[#2563eb]/40"
+                            : "bg-background/30 border-border opacity-60 hover:opacity-85"
                         }`}
                       >
-                        <div className="mt-0.5 text-muted-foreground hover:text-foreground shrink-0">
+                        <div className="mt-0.5 shrink-0">
                           {isChecked ? (
-                            <CheckSquare size={18} className="text-primary fill-primary/10" />
+                            <CheckSquare size={16} className="text-[#2563eb]" strokeWidth={1.8} />
                           ) : (
-                            <Square size={18} />
+                            <Square size={16} className="text-muted-foreground" strokeWidth={1.6} />
                           )}
                         </div>
                         <div className="flex-1 min-w-0">
-                          <p className={`text-xs font-bold text-foreground truncate ${!isChecked ? "line-through opacity-50" : ""}`}>
+                          <p className={`text-[13px] font-medium text-foreground leading-snug ${!isChecked ? "line-through opacity-60" : ""}`}>
                             {item.title}
                           </p>
                           <div className="flex gap-1.5 items-center mt-1.5 flex-wrap">
                             <PriorityBadge priorityId={item.priority as any} customConfig={customConfig} />
-                            <span className="text-[10px] px-1.5 py-0.5 bg-background text-muted-foreground rounded-md uppercase font-bold border border-border/80">
-                              {item.category}
+                            <span className="text-[11px] text-muted-foreground">
+                              {catLabel}
                             </span>
                             {hasMetric && (
-                              <span className="text-[10px] px-2 py-0.5 rounded-md bg-primary/10 text-primary font-bold flex items-center gap-1 border border-primary/20">
-                                <Gauge size={10} />
-                                {item.startValue ?? 0} → {item.targetValue} {item.unit || ""} (±{item.precision ?? 1})
+                              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-full bg-muted text-foreground inline-flex items-center gap-1 border border-border">
+                                <Gauge size={10} strokeWidth={1.6} />
+                                {item.startValue ?? 0} → {item.targetValue} {item.unit || ""}
                               </span>
                             )}
                           </div>
                           {item.notes && (
-                            <p className="text-[11px] text-muted-foreground italic mt-1.5 line-clamp-2">{item.notes}</p>
+                            <p className="text-[11px] text-muted-foreground mt-1.5 line-clamp-2">
+                              {item.notes}
+                            </p>
                           )}
                         </div>
                       </div>
@@ -897,23 +992,27 @@ export function GoalTracker() {
                   })}
                 </div>
 
-                <div className="flex gap-3 mt-5 pt-3 border-t border-border/40 shrink-0">
-                  <button 
+                <div className="flex items-center justify-between gap-2 pt-3 border-t border-border shrink-0">
+                  <button
+                    type="button"
                     onClick={() => setSelectedTemplateId(null)}
-                    className="py-2.5 px-5 bg-secondary text-secondary-foreground hover:bg-secondary/80 rounded-xl transition cursor-pointer font-bold text-xs"
+                    className="h-8 px-3.5 rounded-[8px] border border-border bg-card hover:bg-muted text-[12px] font-medium text-foreground transition-colors cursor-pointer"
                   >
                     Back
                   </button>
-                  <button 
+                  <button
+                    type="button"
                     onClick={handleImportSelectedGoals}
-                    disabled={isExpired}
-                    className={`flex-1 py-2.5 px-6 rounded-xl transition cursor-pointer font-extrabold text-xs shadow-sm ${
-                      isExpired
+                    disabled={isExpired || selectedCount === 0}
+                    className={`h-8 px-4 rounded-[8px] text-[12px] font-medium transition-opacity cursor-pointer ${
+                      isExpired || selectedCount === 0
                         ? "bg-muted text-muted-foreground cursor-not-allowed opacity-60"
-                        : "bg-primary text-primary-foreground hover:bg-primary/95 shadow-primary/20"
+                        : "bg-foreground text-background hover:opacity-90"
                     }`}
                   >
-                    {isExpired ? `Expired (${t.dueDate}) - Cannot Add` : `Add Selected Goals (${(t.items || []).filter(item => checkedPickerItems[item.id] !== false).length})`}
+                    {isExpired
+                      ? `Expired (${t.dueDate})`
+                      : `Add ${selectedCount} ${selectedCount === 1 ? "goal" : "goals"} to Today`}
                   </button>
                 </div>
               </div>
