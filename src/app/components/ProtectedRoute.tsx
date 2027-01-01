@@ -1,18 +1,13 @@
 // src/app/components/ProtectedRoute.tsx
 import { Navigate, Outlet } from "react-router";
 import { useAuth } from "../../contexts/AuthContext";
-import { Loader2 } from "lucide-react";
+import { SplashScreen } from "../../components/desktop/SplashScreen";
 
 export function ProtectedRoute() {
   const { user, loading } = useAuth();
 
   if (loading) {
-    return (
-      <div className="min-h-screen bg-transparent text-foreground flex flex-col items-center justify-center gap-3">
-        <Loader2 className="w-8 h-8 animate-spin text-foreground" />
-        <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-mono select-none">Loading...</p>
-      </div>
-    );
+    return <SplashScreen title="Getting Hactiq ready" subtitle="Loading your workspace..." />;
   }
 
   if (!user) {
@@ -21,4 +16,3 @@ export function ProtectedRoute() {
 
   return <Outlet />;
 }
-

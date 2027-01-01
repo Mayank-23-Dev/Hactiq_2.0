@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import { useNavigate } from "react-router";
-import { Plus, Trash2, Calendar, CheckSquare, X, Grid3x3, Edit2, Info, Sparkles, LayoutGrid } from "lucide-react";
+import { Plus, Trash2, Calendar, CheckSquare, Check, X, Grid3x3, Edit2, Info, Sparkles, LayoutGrid } from "lucide-react";
 import { toast } from "sonner";
 import { useApp, Board, Task } from "../app/store";
 import { Layout } from "../app/components/Layout";
@@ -215,14 +215,14 @@ function parseWorkspaceTxt(content: string): ParsedWorkspace {
 }
 
 const COLORS = [
-  "#6366f1", // Indigo
-  "#ec4899", // Pink
-  "#f59e0b", // Amber
-  "#10b981", // Emerald
-  "#3b82f6", // Blue
-  "#8b5cf6", // Violet
-  "#ef4444", // Red
-  "#14b8a6", // Teal
+  "#2563eb", // Electric Blue
+  "#16a34a", // Vivid Green
+  "#ea580c", // Tangerine
+  "#7c3aed", // Lavender
+  "#525252", // Steel
+  "#0a0a0a", // Ink
+  "#dc2626", // Red
+  "#0d9488", // Teal
 ];
 
 function hexToRgb(hex: string): string {
@@ -379,34 +379,68 @@ export default function WorkspacesPage() {
 
   const getTaskCount = (boardId: string) => tasks.filter(t => t.boardId === boardId).length;
 
+  const [quickBoardName, setQuickBoardName] = useState("");
+
+  const handleQuickCreateBoard = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = quickBoardName.trim();
+    if (!trimmed) return;
+    createBoard(trimmed, "", COLORS[0]);
+    toast.success(`Board "${trimmed}" created`);
+    setQuickBoardName("");
+  };
+
   return (
-    <Layout title={isFriendView ? `${viewingFriendDashboard?.ownerName || "Friend"}'s Workspaces` : "Workspaces"}>
-      <div className="p-6 max-w-7xl mx-auto space-y-8 select-none">
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+    <Layout title={isFriendView ? `${viewingFriendDashboard?.ownerName || "Friend"}'s Boards` : "Boards"}>
+      <div className="max-w-[820px] mx-auto px-5 sm:px-8 py-8 space-y-5 select-none">
+        {/* Clean Header */}
+        <div className="flex flex-wrap justify-between items-center gap-4">
           <div>
-            <h1 className="text-3xl font-extrabold tracking-tight text-foreground flex items-center gap-2.5">
-              <Grid3x3 className="w-8 h-8 text-primary animate-pulse" />
-              {isFriendView ? `${viewingFriendDashboard?.ownerName || "Friend"}'s Workspaces` : "Workspaces"}
+            <h1 className="font-display-heading text-[28px] leading-[1.15] text-foreground">
+              {isFriendView ? `${viewingFriendDashboard?.ownerName || "Friend"}'s Boards` : "Boards"}
             </h1>
-            <p className="text-sm text-muted-foreground mt-1.5">
-              {isFriendView 
-                ? `Viewing ${viewingFriendDashboard?.ownerName || "friend"}'s collaborative workspaces in read-only mode.` 
-                : "Manage your projects, task boards, and collaborative workspaces."}
+            <p className="text-[12px] font-mono text-muted-foreground mt-1">
+              {isFriendView
+                ? `Read-only access to ${viewingFriendDashboard?.ownerName || "friend"}'s boards.`
+                : boards.length === 0
+                ? "Project boards and Kanban workflows."
+                : `${boards.length} ${boards.length === 1 ? "board" : "boards"}`}
             </p>
           </div>
           {!isFriendView && (
-            <Button
+            <button
+              type="button"
               onClick={() => setShowCreate(true)}
-              className="flex items-center gap-1.5 font-extrabold shadow-md cursor-pointer hover:shadow-lg transition-all bg-white hover:bg-white/90 text-black border border-white hover:scale-[1.02] active:scale-[0.98] h-10 px-4 rounded-xl shrink-0"
+              className="inline-flex items-center gap-1.5 h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-muted text-foreground text-[12px] font-medium transition-colors cursor-pointer shrink-0"
             >
-              <Plus size={16} className="text-black" /> New Workspace
-            </Button>
+              Options / Import
+            </button>
           )}
         </div>
 
-        {/* Grid (Forces 1 Card Per Row) */}
-        <div className="grid grid-cols-1 gap-6">
+        {/* Inline Quick-Create Bar */}
+        {!isFriendView && (
+          <form onSubmit={handleQuickCreateBoard} className="dub-card px-4 py-3 flex items-center gap-2.5">
+            <Plus className="w-4 h-4 text-muted-foreground shrink-0" strokeWidth={1.8} />
+            <input
+              type="text"
+              value={quickBoardName}
+              onChange={(e) => setQuickBoardName(e.target.value)}
+              placeholder="Create a new board... (Press Enter)"
+              className="flex-1 min-w-0 bg-transparent text-[14px] text-foreground placeholder:text-muted-foreground outline-none"
+            />
+            <button
+              type="submit"
+              disabled={!quickBoardName.trim()}
+              className="h-7 px-3 rounded-[6px] bg-foreground hover:opacity-90 text-background text-[12px] font-medium transition-opacity cursor-pointer shrink-0 disabled:opacity-30"
+            >
+              Create
+            </button>
+          </form>
+        )}
+
+        {/* Clean List Grid */}
+        <div className="grid grid-cols-1 gap-3">
           {isLoadingData || isLoadingFriendDashboard ? (
             <>
               {[1, 2, 3].map(i => (
@@ -474,119 +508,70 @@ export default function WorkspacesPage() {
                   <div
                     key={board.id}
                     onClick={() => navigate(`/board/${board.id}`)}
-                    style={{ 
-                      "--board-color": board.color || "#6366f1", 
-                      "--board-color-rgb": rgbColor 
-                    } as React.CSSProperties}
-                    className="group relative bg-gradient-to-br from-card/85 to-card/45 border border-border/80 backdrop-blur-md rounded-3xl p-6 cursor-pointer hover:border-[var(--board-color)] hover:shadow-[0_12px_30px_rgba(var(--board-color-rgb),0.12)] transition-all duration-300 flex flex-col lg:flex-row lg:items-center justify-between gap-6 overflow-hidden"
+                    className="group relative dub-card p-4 sm:px-5 cursor-pointer hover:border-foreground/25 hover:bg-muted/25 transition-colors flex flex-col lg:flex-row lg:items-center justify-between gap-4 overflow-hidden"
                   >
-                    {/* Color Accent Indicator Strip */}
-                    <div className="absolute top-0 bottom-0 left-0 w-1.5 bg-gradient-to-b from-[var(--board-color)] to-[var(--board-color)]/60 opacity-85" />
-                    <div className="absolute -top-12 -left-12 w-24 h-24 bg-[var(--board-color)]/5 rounded-full blur-2xl group-hover:bg-[var(--board-color)]/10 transition-colors" />
-
-                    {/* Left Section: Logo & Workspace details */}
-                    <div className="flex items-start sm:items-center gap-4.5 min-w-0 lg:max-w-md flex-grow flex-shrink flex-1 pl-2">
-                      {/* Initials Badge Logo */}
-                      <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-[var(--board-color)]/20 to-[var(--board-color)]/5 border border-[var(--board-color)]/30 flex items-center justify-center text-[var(--board-color)] font-black text-lg shadow-[0_0_15px_rgba(var(--board-color-rgb),0.08)] group-hover:scale-105 transition-transform duration-300 shrink-0">
+                    {/* Left: Title + description */}
+                    <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                      <div
+                        className="w-9 h-9 rounded-[8px] border border-border bg-muted/50 flex items-center justify-center font-mono text-[12px] font-medium shrink-0"
+                        style={{ color: board.color || "#2563eb" }}
+                      >
                         {initials}
                       </div>
 
-                      <div className="min-w-0 space-y-1">
-                        <h4 className="font-extrabold text-foreground text-lg leading-snug group-hover:text-primary transition-colors truncate">
+                      <div className="min-w-0 flex-1">
+                        <h4 className="font-medium text-foreground text-[14px] truncate">
                           {board.name}
                         </h4>
-                        <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed pr-2">
-                          {board.description || "No description provided."}
+                        <p className="text-[12px] text-muted-foreground truncate mt-0.5">
+                          {board.description || "No description"}
                         </p>
                       </div>
                     </div>
 
-                    {/* Middle Section: Workflow stages preview */}
-                    <div className="flex flex-col gap-1.5 shrink-0 lg:max-w-xs min-w-[150px]">
-                      <span className="text-[9px] font-black text-muted-foreground/85 uppercase tracking-wider block">Pipeline Stages</span>
-                      {boardCols.length > 0 ? (
-                        <div className="flex flex-wrap gap-1.5">
-                          {boardCols.slice(0, 3).map(col => (
-                            <span 
-                              key={col.id} 
-                              className="text-[9px] font-extrabold text-foreground bg-muted/45 border border-border/40 px-2.5 py-1 rounded-xl shrink-0"
-                            >
-                              {col.title}
-                            </span>
-                          ))}
-                          {boardCols.length > 3 && (
-                            <span className="text-[9px] font-extrabold text-muted-foreground bg-muted/20 border border-border/20 px-2 py-1 rounded-xl shrink-0">
-                              +{boardCols.length - 3}
-                            </span>
-                          )}
-                        </div>
-                      ) : (
-                        <span className="text-[10px] text-muted-foreground italic">No stages configured</span>
+                    {/* Middle: Stages */}
+                    <div className="hidden md:flex items-center gap-1.5 shrink-0">
+                      {boardCols.slice(0, 3).map(col => (
+                        <span
+                          key={col.id}
+                          className="text-[11px] text-muted-foreground bg-muted/50 border border-border px-2 py-0.5 rounded-full"
+                        >
+                          {col.title}
+                        </span>
+                      ))}
+                      {boardCols.length > 3 && (
+                        <span className="text-[11px] font-mono text-muted-foreground">
+                          +{boardCols.length - 3}
+                        </span>
                       )}
                     </div>
 
-                    {/* Right Section: Huge statistics blocks */}
-                    <div className="flex items-center gap-4 sm:gap-6 shrink-0 flex-wrap sm:flex-nowrap">
-                      {/* Completion rate block */}
-                      <div className="bg-muted/15 border border-border/40 rounded-2xl px-5 py-3 min-w-[120px] flex flex-col justify-center select-none shadow-2xs hover:bg-muted/20 transition-all duration-200">
-                        <span className="text-[9px] font-black text-muted-foreground uppercase tracking-wider block leading-none mb-1">Completion</span>
-                        <div className="flex items-baseline gap-0.5 mt-0.5">
-                          <span className="text-2xl font-black text-foreground leading-none">{completionPercentage}</span>
-                          <span className="text-[10px] font-bold text-muted-foreground">%</span>
+                    {/* Right: Progress + Actions */}
+                    <div className="flex items-center justify-between lg:justify-end gap-5 shrink-0">
+                      <div className="flex items-center gap-3">
+                        <div className="w-20 h-[3px] rounded-full bg-muted overflow-hidden hidden sm:block">
+                          <div
+                            className="h-full rounded-full transition-all duration-300"
+                            style={{ width: `${completionPercentage}%`, backgroundColor: board.color || "#2563eb" }}
+                          />
                         </div>
+                        <span className="text-[12px] font-mono text-muted-foreground tabular-nums">
+                          {doneTasksCount}/{count} · {completionPercentage}%
+                        </span>
                       </div>
 
-                      {/* Task metrics block */}
-                      <div className="bg-muted/15 border border-border/40 rounded-2xl px-5 py-3 min-w-[120px] flex flex-col justify-center select-none shadow-2xs hover:bg-muted/20 transition-all duration-200">
-                        <span className="text-[9px] font-black text-muted-foreground uppercase tracking-wider block leading-none mb-1">Tasks Done</span>
-                        <div className="flex items-baseline gap-0.5 mt-0.5">
-                          <span className="text-2xl font-black text-foreground leading-none">{doneTasksCount}</span>
-                          <span className="text-xs font-bold text-muted-foreground">/ {count}</span>
-                        </div>
-                        {totalSubtasks > 0 && (
-                          <span className="text-[9px] text-muted-foreground/80 font-semibold mt-1">
-                            {doneSubtasks}/{totalSubtasks} subtasks
-                          </span>
-                        )}
-                      </div>
-
-                      {/* Dynamic Progress tracker */}
-                      {count > 0 && (
-                        <div className="hidden xl:flex flex-col justify-center w-36 space-y-1.5 pr-2 select-none">
-                          <div className="flex justify-between items-center text-[9px] font-black text-muted-foreground uppercase tracking-wider">
-                            <span>Progress Track</span>
-                            <span>{completionPercentage}%</span>
-                          </div>
-                          <div className="h-2.5 bg-muted rounded-full overflow-hidden border border-border/30">
-                            <div 
-                              className="h-full rounded-full transition-all duration-300 bg-gradient-to-r from-[var(--board-color)] to-[var(--board-color)]/70 shadow-[0_0_10px_rgba(var(--board-color-rgb),0.3)]" 
-                              style={{ width: `${completionPercentage}%` }} 
-                            />
-                          </div>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Metadata & Actions block */}
-                    <div className="flex items-center lg:flex-col lg:items-end justify-between lg:justify-center gap-4 lg:gap-2 border-t lg:border-t-0 border-border/20 pt-4 lg:pt-0 shrink-0 select-none">
-                      <div className="text-[10px] text-muted-foreground font-bold flex items-center gap-1.5 bg-muted/20 px-2.5 py-1.5 rounded-xl border border-border/30">
-                        <Calendar size={11} className="text-muted-foreground" />
-                        {board.lastModified}
-                      </div>
-                      
-                      {/* Action buttons (Owner / Editor only) */}
                       {!isFriendView && (
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex items-center gap-1 opacity-70 group-hover:opacity-100 transition-opacity">
                           <button
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
                               setEditingBoard(board);
                             }}
-                            className="p-2 rounded-xl text-muted-foreground hover:bg-accent hover:text-foreground transition-all cursor-pointer border border-border/40 bg-card/60"
-                            title="Edit Workspace"
+                            className="p-1.5 rounded-[6px] text-muted-foreground hover:bg-muted hover:text-foreground transition-colors cursor-pointer"
+                            title="Edit board"
                           >
-                            <Edit2 size={13} />
+                            <Edit2 size={13} strokeWidth={1.6} />
                           </button>
                           <button
                             type="button"
@@ -594,10 +579,10 @@ export default function WorkspacesPage() {
                               e.stopPropagation();
                               setDeleteConfirmBoard(board);
                             }}
-                            className="p-2 rounded-xl text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-all cursor-pointer border border-border/40 bg-card/60"
-                            title="Delete Workspace"
+                            className="p-1.5 rounded-[6px] text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors cursor-pointer"
+                            title="Delete board"
                           >
-                            <Trash2 size={13} />
+                            <Trash2 size={13} strokeWidth={1.6} />
                           </button>
                         </div>
                       )}
@@ -607,44 +592,19 @@ export default function WorkspacesPage() {
               })}
 
               {boards.length === 0 && (
-                <div className="bg-card/30 border border-dashed border-border/80 rounded-3xl p-12 text-center space-y-3">
-                  <Grid3x3 className="w-10 h-10 text-muted-foreground/50 mx-auto" />
-                  <h3 className="text-base font-bold text-foreground">
-                    {isFriendView ? `No workspaces found for ${viewingFriendDashboard?.ownerName || "this user"}` : "No workspaces yet"}
-                  </h3>
-                  <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-                    {isFriendView 
-                      ? "This user has not created any project boards or workspaces yet." 
-                      : "Create your first workspace to start organizing your projects and workflows."}
+                <div className="dub-card py-14 px-6 text-center space-y-1.5">
+                  <p className="text-[14px] font-medium text-foreground">
+                    {isFriendView ? `No boards for ${viewingFriendDashboard?.ownerName || "this user"}` : "No boards yet"}
                   </p>
-                  {!isFriendView && (
-                    <Button onClick={() => setShowCreate(true)} className="mt-2 font-bold">
-                      <Plus size={15} /> Create Workspace
-                    </Button>
-                  )}
+                  <p className="text-[12px] text-muted-foreground max-w-sm mx-auto leading-relaxed">
+                    {isFriendView
+                      ? "This user has not created any project boards yet."
+                      : "Type a board name above and press Enter, or use Options / Import to load a .txt outline."}
+                  </p>
                 </div>
               )}
 
-              {/* Create new card placeholder (Personal mode only) */}
-              {!isFriendView && (
-                <button
-                  onClick={() => setShowCreate(true)}
-                  className="group border border-dashed border-border/80 hover:border-primary bg-card/25 hover:bg-primary/5 rounded-3xl p-6 text-muted-foreground hover:text-primary transition-all duration-300 flex flex-col sm:flex-row items-center justify-between gap-4 w-full cursor-pointer hover:shadow-[0_12px_25px_rgba(var(--primary-rgb),0.03)]"
-                >
-                  <div className="flex items-center gap-4">
-                    <div className="w-14 h-14 rounded-2xl bg-muted border border-border/60 flex items-center justify-center group-hover:border-primary/40 group-hover:scale-105 transition-all shadow-sm shrink-0">
-                      <Plus size={22} className="text-muted-foreground group-hover:text-primary transition-colors" />
-                    </div>
-                    <div className="text-left">
-                      <span className="text-base font-extrabold block text-foreground group-hover:text-primary transition-colors">Create New Workspace</span>
-                      <span className="text-xs text-muted-foreground mt-0.5 block">Add a custom board layout for your team project</span>
-                    </div>
-                  </div>
-                  <div className="hidden sm:block text-xs font-bold text-muted-foreground bg-muted/20 border border-border/30 px-4 py-2.5 rounded-xl group-hover:text-primary group-hover:border-primary/30 transition-all">
-                    Setup Workspace
-                  </div>
-                </button>
-              )}
+              {/* No redundant dashed row needed with inline quick-create bar */}
             </>
           )}
         </div>
@@ -652,119 +612,93 @@ export default function WorkspacesPage() {
 
       {/* Create Board Modal */}
       <Dialog open={showCreate} onOpenChange={setShowCreate}>
-        <DialogContent 
-          style={{ 
-            borderColor: `${newColor}33`,
-            boxShadow: `0 0 50px ${newColor}1a`,
-            "--accent-color": newColor
-          } as React.CSSProperties}
-          className="w-[95%] sm:max-w-[550px] p-7 rounded-3xl bg-background/60 backdrop-blur-2xl animate-in zoom-in-95 duration-200 shadow-2xl overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden max-h-[90vh]"
-        >
-          {/* Ambient Background Spotlights */}
-          <div style={{ backgroundColor: newColor }} className="absolute -top-24 -left-24 w-56 h-56 opacity-20 rounded-full blur-[90px] pointer-events-none transition-colors duration-500" />
-          <div style={{ backgroundColor: newColor }} className="absolute -bottom-24 -right-24 w-56 h-56 opacity-15 rounded-full blur-[90px] pointer-events-none transition-colors duration-500" />
-
-          <DialogHeader className="flex flex-col items-center text-center space-y-3 pb-2 relative z-10">
-            <div 
-              style={{ 
-                borderColor: `${newColor}40`,
-                background: `linear-gradient(to bottom, ${newColor}20, ${newColor}0a)`
-              }}
-              className="relative w-16 h-16 rounded-2xl border flex items-center justify-center text-primary shadow-lg shrink-0 group overflow-hidden"
-            >
-              <Sparkles style={{ color: newColor }} size={24} className="relative z-10" />
-            </div>
-            <DialogTitle className="text-xl font-extrabold tracking-tight text-foreground">Create New Workspace</DialogTitle>
-            <p className="text-xs text-muted-foreground max-w-xs">
-              Organize your goals, tasks, checklists, and workflows in a customizable team workspace.
+        <DialogContent className="w-[95%] sm:max-w-[460px] p-0 rounded-[12px] bg-card border border-border overflow-hidden">
+          <DialogHeader className="px-6 pt-5 pb-4 border-b border-border text-left space-y-1">
+            <DialogTitle className="text-[16px] font-medium text-foreground">New board</DialogTitle>
+            <p className="text-[12px] text-muted-foreground">
+              Set up a Kanban board with default columns or import a .txt outline.
             </p>
           </DialogHeader>
 
-          <div className="space-y-4 py-2 relative z-10">
-            {/* Common fields: Name, Description, Color */}
+          <div className="px-6 py-4 space-y-4">
             <div className="space-y-1.5">
-              <Label htmlFor="create-name" className="text-[10px] font-black uppercase tracking-wider text-muted-foreground/80 block">Workspace Name</Label>
+              <Label htmlFor="create-name" className="text-[12px] font-medium text-foreground">Name</Label>
               <Input
                 id="create-name"
                 value={newName}
                 onChange={e => setNewName(e.target.value)}
                 onKeyDown={e => e.key === "Enter" && handleCreate()}
-                placeholder="e.g. Q4 Roadmap or Marketing Plan"
+                placeholder="e.g. Q4 Roadmap"
                 autoFocus
-                className="bg-muted/15 border-border/80 focus:border-[var(--accent-color)] focus:ring-1 focus:ring-[var(--accent-color)]/30 focus-visible:ring-[var(--accent-color)]/30 font-semibold text-sm h-11 rounded-xl transition-all"
+                className="bg-background border-border text-[13px] h-9 rounded-[8px]"
               />
             </div>
             
             <div className="space-y-1.5">
-              <Label htmlFor="create-desc" className="text-[10px] font-black uppercase tracking-wider text-muted-foreground/80 block">Description (optional)</Label>
+              <Label htmlFor="create-desc" className="text-[12px] font-medium text-foreground">Description <span className="text-muted-foreground font-normal">(optional)</span></Label>
               <Textarea
                 id="create-desc"
                 value={newDesc}
                 onChange={e => setNewDesc(e.target.value)}
-                placeholder="What's this workspace for?"
+                placeholder="What is this board for?"
                 rows={2}
-                className="bg-muted/15 border-border/80 focus:border-[var(--accent-color)] focus:ring-1 focus:ring-[var(--accent-color)]/30 focus-visible:ring-[var(--accent-color)]/30 text-sm resize-none rounded-xl transition-all"
+                className="bg-background border-border text-[13px] resize-none rounded-[8px]"
               />
             </div>
 
             <div className="space-y-2">
-              <Label className="text-[10px] font-black uppercase tracking-wider text-muted-foreground/80 block">Color Theme Accent</Label>
-              <div className="flex gap-2.5 flex-wrap">
-                {COLORS.map(c => (
-                  <button
-                    key={c}
-                    type="button"
-                    onClick={() => setNewColor(c)}
-                    className={`w-7 h-7 rounded-full transition-all border-2 border-transparent cursor-pointer ${
-                      newColor === c 
-                        ? "scale-110 border-white dark:border-black shadow-[0_0_8px_rgba(99,102,241,0.5)]" 
-                        : "hover:scale-105 opacity-80 hover:opacity-100"
-                    }`}
-                    style={{ backgroundColor: c }}
-                  />
-                ))}
+              <Label className="text-[12px] font-medium text-foreground">Accent color</Label>
+              <div className="flex gap-2.5 flex-wrap items-center">
+                {COLORS.map(c => {
+                  const selected = newColor === c;
+                  return (
+                    <button
+                      key={c}
+                      type="button"
+                      onClick={() => setNewColor(c)}
+                      className={`w-6 h-6 rounded-full flex items-center justify-center transition-all cursor-pointer ${
+                        selected ? "scale-110 ring-2 ring-white/25" : "opacity-80 hover:opacity-100 hover:scale-105"
+                      }`}
+                      style={{ backgroundColor: c }}
+                    >
+                      {selected && <Check size={12} strokeWidth={2.5} className="text-white" />}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
-            {/* Tab Switcher */}
-            <div className="relative z-10 flex p-1 bg-muted/20 border border-border/10 rounded-2xl gap-1 mt-2 mb-1">
+            {/* Clean Segmented Switcher */}
+            <div className="flex p-0.5 bg-muted border border-border rounded-[8px] gap-0.5">
               <button
                 type="button"
                 onClick={() => setCreationMode("manual")}
-                style={{
-                  backgroundColor: creationMode === "manual" ? newColor : undefined,
-                  color: creationMode === "manual" ? "#ffffff" : undefined
-                }}
-                className={`flex-1 py-2 text-xs font-bold rounded-xl transition-all duration-300 cursor-pointer ${
+                className={`flex-1 h-7 text-[12px] font-medium rounded-[6px] transition-colors cursor-pointer ${
                   creationMode === "manual"
-                    ? "shadow-md scale-100"
-                    : "text-muted-foreground hover:text-foreground hover:bg-muted/10 scale-95"
+                    ? "bg-card text-foreground"
+                    : "text-muted-foreground hover:text-foreground"
                 }`}
               >
-                Default Stages
+                Default stages
               </button>
               <button
                 type="button"
                 onClick={() => setCreationMode("import")}
-                style={{
-                  backgroundColor: creationMode === "import" ? newColor : undefined,
-                  color: creationMode === "import" ? "#ffffff" : undefined
-                }}
-                className={`flex-1 py-2 text-xs font-bold rounded-xl transition-all duration-300 cursor-pointer ${
+                className={`flex-1 h-7 text-[12px] font-medium rounded-[6px] transition-colors cursor-pointer ${
                   creationMode === "import"
-                    ? "shadow-md scale-100"
-                    : "text-muted-foreground hover:text-foreground hover:bg-muted/10 scale-95"
+                    ? "bg-card text-foreground"
+                    : "text-muted-foreground hover:text-foreground"
                 }`}
               >
-                Import Pipeline (.txt)
+                Import (.txt)
               </button>
             </div>
 
             {/* Tab Content */}
             {creationMode === "manual" ? (
-              <div className="animate-in fade-in-50 duration-200 bg-muted/10 border border-border/10 rounded-2xl p-4 text-[10px] text-muted-foreground leading-relaxed">
-                <span>Creates standard pipeline columns: <strong>To Do</strong>, <strong>In Progress</strong>, and <strong>Done</strong>. You can rename, add, or delete stages later.</span>
-              </div>
+              <p className="text-[12px] text-muted-foreground bg-muted/40 border border-border rounded-[8px] px-3.5 py-2.5 leading-relaxed">
+                Starts with <span className="text-foreground font-medium">To Do</span>, <span className="text-foreground font-medium">In Progress</span>, and <span className="text-foreground font-medium">Done</span>. You can rename or add stages later.
+              </p>
             ) : (
               <div className="space-y-4 animate-in fade-in-50 duration-200">
                 <div className="space-y-2 bg-muted/20 border border-border/10 rounded-2xl p-3.5 animate-in slide-in-from-top-1 duration-200">
@@ -848,7 +782,7 @@ Here is my project description/tasks:
                   {showFormatGuide && (
                     <div className="bg-muted/30 border border-border/40 p-3 rounded-2xl space-y-1.5 text-[10px] text-muted-foreground leading-relaxed animate-in slide-in-from-top-2 duration-200 select-text">
                       <span className="font-extrabold text-foreground uppercase tracking-wider block">Expected .txt Format Guidelines:</span>
-                      <pre className="text-[8px] font-mono bg-black/25 p-2 rounded-lg overflow-x-auto text-foreground/85 leading-normal">
+                      <pre className="text-[11px] font-mono bg-card border border-border p-3 rounded-[8px] overflow-x-auto text-foreground leading-relaxed">
 {`Workspace: Workspace Name
 Description: Workspace Description
 Color: #6366f1
@@ -903,75 +837,40 @@ Task: Next Task Name`}
             )}
           </div>
 
-          <DialogFooter className="gap-2.5 sm:gap-0 pt-4 border-t border-border/40 flex-col-reverse sm:flex-row mt-2 relative z-10">
+          <DialogFooter className="px-6 py-3.5 border-t border-border bg-muted/20 flex items-center justify-end gap-2">
             <DialogClose asChild>
-              <Button type="button" variant="outline" className="flex-1 cursor-pointer font-extrabold rounded-xl h-11">Cancel</Button>
+              <button
+                type="button"
+                className="h-8 px-3.5 rounded-[8px] border border-border bg-card hover:bg-muted text-[12px] font-medium text-foreground transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
             </DialogClose>
-            <Button
+            <button
               type="button"
               onClick={handleCreate}
               disabled={!newName.trim()}
-              className="flex-1 cursor-pointer font-extrabold bg-white hover:bg-white/90 text-black border border-white h-11 rounded-xl disabled:opacity-40"
+              className="h-8 px-4 rounded-[8px] bg-foreground hover:opacity-90 text-background text-[12px] font-medium transition-opacity cursor-pointer disabled:opacity-40"
             >
-              Create Workspace
-            </Button>
+              Create board
+            </button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
       {/* Edit Board Modal */}
       <Dialog open={!!editingBoard} onOpenChange={(open) => !open && setEditingBoard(null)}>
-        <DialogContent 
-          style={{ 
-            borderColor: `${editColor}40`,
-            boxShadow: `0 0 50px ${editColor}26`
-          }}
-          className="w-[95%] sm:max-w-[440px] p-6 rounded-3xl bg-background/60 backdrop-blur-2xl animate-in zoom-in-95 duration-200 overflow-hidden"
-        >
-          {/* Ambient Background Spotlights */}
-          <div 
-            style={{ backgroundColor: editColor }}
-            className="absolute -top-24 -left-24 w-48 h-48 opacity-20 rounded-full blur-[80px] pointer-events-none" 
-          />
-          <div 
-            style={{ backgroundColor: editColor }}
-            className="absolute -bottom-24 -right-24 w-48 h-48 opacity-10 rounded-full blur-[80px] pointer-events-none" 
-          />
-
-          <DialogHeader className="flex flex-col items-center text-center space-y-3 pb-2 relative z-10">
-            <div 
-              style={{
-                borderColor: `${editColor}4d`,
-                background: `linear-gradient(to bottom, ${editColor}33, ${editColor}0d)`,
-                boxShadow: `0 0 30px ${editColor}4d`,
-                color: editColor
-              }}
-              className="relative w-16 h-16 rounded-2xl border flex items-center justify-center font-black text-xl shrink-0 group overflow-hidden"
-            >
-              <div 
-                style={{
-                  background: `linear-gradient(to right, ${editColor}1a, ${editColor}0d)`
-                }}
-                className="absolute inset-0 animate-pulse" 
-              />
-              <span 
-                style={{
-                  textShadow: `0 0 8px ${editColor}99`
-                }}
-                className="relative z-10 font-black text-xl"
-              >
-                {(editName || "").trim().slice(0, 2).toUpperCase() || "WS"}
-              </span>
-            </div>
-            <DialogTitle className="text-xl font-extrabold tracking-tight text-foreground">Edit Workspace</DialogTitle>
-            <p className="text-xs text-muted-foreground max-w-xs">
-              Update your workspace information and color settings.
+        <DialogContent className="w-[95%] sm:max-w-[420px] p-0 rounded-[12px] bg-card border border-border overflow-hidden">
+          <DialogHeader className="px-6 pt-5 pb-4 border-b border-border text-left space-y-1">
+            <DialogTitle className="text-[16px] font-medium text-foreground">Edit board</DialogTitle>
+            <p className="text-[12px] text-muted-foreground">
+              Update board name, description, and accent color.
             </p>
           </DialogHeader>
 
-          <div className="space-y-4 py-2 relative z-10">
+          <div className="px-6 py-4 space-y-4">
             <div className="space-y-1.5">
-              <Label htmlFor="edit-name" className="text-[10px] font-black uppercase tracking-wider text-muted-foreground/80 block">Workspace Name</Label>
+              <Label htmlFor="edit-name" className="text-[12px] font-medium text-foreground">Name</Label>
               <Input
                 id="edit-name"
                 value={editName}
@@ -979,102 +878,90 @@ Task: Next Task Name`}
                 onKeyDown={e => e.key === "Enter" && handleUpdate()}
                 placeholder="e.g. Q4 Roadmap"
                 autoFocus
-                className="bg-muted/15 border-border/80 focus-visible:ring-primary/45 font-semibold text-sm h-11 rounded-xl"
+                className="bg-background border-border text-[13px] h-9 rounded-[8px]"
               />
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="edit-desc" className="text-[10px] font-black uppercase tracking-wider text-muted-foreground/80 block">Description (optional)</Label>
+              <Label htmlFor="edit-desc" className="text-[12px] font-medium text-foreground">Description <span className="text-muted-foreground font-normal">(optional)</span></Label>
               <Textarea
                 id="edit-desc"
                 value={editDesc}
                 onChange={e => setEditDesc(e.target.value)}
-                placeholder="What's this workspace for?"
-                rows={3}
-                className="bg-muted/15 border-border/80 focus-visible:ring-primary/45 text-sm resize-none rounded-xl"
+                placeholder="What is this board for?"
+                rows={2}
+                className="bg-background border-border text-[13px] resize-none rounded-[8px]"
               />
             </div>
 
             <div className="space-y-2">
-              <Label className="text-[10px] font-black uppercase tracking-wider text-muted-foreground/80 block">Color Theme Accent</Label>
-              <div className="flex gap-2.5 flex-wrap">
-                {COLORS.map(c => (
-                  <button
-                    key={c}
-                    type="button"
-                    onClick={() => setEditColor(c)}
-                    className={`w-7 h-7 rounded-full transition-all border-2 border-transparent cursor-pointer ${
-                      editColor === c 
-                        ? "scale-110 border-white dark:border-black shadow-[0_0_8px_rgba(99,102,241,0.5)]" 
-                        : "hover:scale-105 opacity-80 hover:opacity-100"
-                    }`}
-                    style={{ backgroundColor: c }}
-                  />
-                ))}
+              <Label className="text-[12px] font-medium text-foreground">Accent color</Label>
+              <div className="flex gap-2.5 flex-wrap items-center">
+                {COLORS.map(c => {
+                  const selected = editColor === c;
+                  return (
+                    <button
+                      key={c}
+                      type="button"
+                      onClick={() => setEditColor(c)}
+                      className={`w-6 h-6 rounded-full flex items-center justify-center transition-all cursor-pointer ${
+                        selected ? "scale-110 ring-2 ring-white/25" : "opacity-80 hover:opacity-100 hover:scale-105"
+                      }`}
+                      style={{ backgroundColor: c }}
+                    >
+                      {selected && <Check size={12} strokeWidth={2.5} className="text-white" />}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           </div>
 
-          <DialogFooter className="gap-2.5 sm:gap-0 pt-4 border-t border-border/40 flex-col-reverse sm:flex-row mt-2 relative z-10">
-            <Button
+          <DialogFooter className="px-6 py-3.5 border-t border-border bg-muted/20 flex items-center justify-end gap-2">
+            <button
               type="button"
-              variant="outline"
               onClick={() => setEditingBoard(null)}
-              className="flex-1 cursor-pointer font-extrabold rounded-xl h-11"
+              className="h-8 px-3.5 rounded-[8px] border border-border bg-card hover:bg-muted text-[12px] font-medium text-foreground transition-colors cursor-pointer"
             >
               Cancel
-            </Button>
-            <Button
+            </button>
+            <button
               type="button"
               onClick={handleUpdate}
               disabled={!editName.trim()}
-              className="flex-1 cursor-pointer font-extrabold bg-white hover:bg-white/90 text-black border border-white h-11 rounded-xl disabled:opacity-40"
+              className="h-8 px-4 rounded-[8px] bg-foreground hover:opacity-90 text-background text-[12px] font-medium transition-opacity cursor-pointer disabled:opacity-40"
             >
-              Save Changes
-            </Button>
+              Save changes
+            </button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
       {/* Delete Confirmation Modal */}
       <Dialog open={!!deleteConfirmBoard} onOpenChange={(open) => !open && setDeleteConfirmBoard(null)}>
-        <DialogContent className="w-[95%] sm:max-w-[420px] p-6 rounded-3xl border-destructive/20 bg-background/60 backdrop-blur-2xl animate-in zoom-in-95 duration-200 shadow-[0_0_40px_rgba(239,68,68,0.15)] overflow-hidden">
-          {/* Ambient Danger Glow */}
-          <div className="absolute -top-24 -left-24 w-48 h-48 bg-destructive/15 rounded-full blur-[80px] pointer-events-none" />
-
-          <DialogHeader className="flex flex-col items-center text-center space-y-3 pb-2 relative z-10">
-            <div className="w-16 h-16 rounded-2xl bg-destructive/10 border border-destructive/20 flex items-center justify-center text-destructive shadow-[0_0_30px_rgba(239,68,68,0.25)] shrink-0 animate-pulse">
-              <Info className="w-7 h-7" />
-            </div>
-            <DialogTitle className="text-xl font-extrabold tracking-tight text-destructive">Delete Workspace?</DialogTitle>
+        <DialogContent className="w-[95%] sm:max-w-[400px] p-0 rounded-[12px] bg-card border border-border overflow-hidden">
+          <DialogHeader className="px-6 pt-5 pb-3 text-left space-y-1">
+            <DialogTitle className="text-[16px] font-medium text-foreground">Delete board?</DialogTitle>
+            <p className="text-[12px] text-muted-foreground leading-relaxed">
+              This will permanently delete <strong className="text-foreground font-medium">{deleteConfirmBoard?.name}</strong> and all of its columns and tasks.
+            </p>
           </DialogHeader>
 
-          <div className="py-2 space-y-3 relative z-10 text-center sm:text-left">
-            <p className="text-xs text-muted-foreground leading-relaxed">
-              Are you sure you want to permanently delete the workspace <strong className="text-foreground">"{deleteConfirmBoard?.name}"</strong>?
-            </p>
-            <div className="text-[11px] text-destructive bg-destructive/10 border border-destructive/20 rounded-xl p-3 leading-relaxed font-semibold">
-              Warning: This will permanently delete all task boards, columns, custom labels, and tasks associated with this workspace. This action cannot be undone.
-            </div>
-          </div>
-
-          <DialogFooter className="gap-2.5 sm:gap-0 pt-4 border-t border-border/40 flex-col-reverse sm:flex-row mt-2 relative z-10">
-            <Button
+          <DialogFooter className="px-6 py-3.5 border-t border-border bg-muted/20 flex items-center justify-end gap-2">
+            <button
               type="button"
-              variant="outline"
               onClick={() => setDeleteConfirmBoard(null)}
-              className="flex-1 cursor-pointer font-extrabold rounded-xl h-11"
+              className="h-8 px-3.5 rounded-[8px] border border-border bg-card hover:bg-muted text-[12px] font-medium text-foreground transition-colors cursor-pointer"
             >
               Cancel
-            </Button>
-            <Button
+            </button>
+            <button
               type="button"
-              variant="destructive"
               onClick={handleDelete}
-              className="flex-1 cursor-pointer font-extrabold h-11 rounded-xl bg-destructive hover:bg-destructive/90 text-white"
+              className="h-8 px-4 rounded-[8px] bg-destructive hover:opacity-90 text-white text-[12px] font-medium transition-opacity cursor-pointer"
             >
-              Delete Permanently
-            </Button>
+              Delete board
+            </button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

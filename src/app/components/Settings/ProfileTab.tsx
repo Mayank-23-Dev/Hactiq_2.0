@@ -1,12 +1,10 @@
+// src/app/components/Settings/ProfileTab.tsx
 import { useState, useRef, useEffect } from "react";
 import { useAuth } from "../../../contexts/AuthContext";
 import { Avatar, AvatarFallback, AvatarImage } from "@/app/components/ui/avatar";
-import { Label } from "@/app/components/ui/label";
 import { toast } from "sonner";
-import { Camera, Trash, Mail, User, Info, Save } from "lucide-react";
 import { EmailVerificationDialog } from "./EmailVerificationDialog";
-import { verifyBeforeUpdateEmail } from "firebase/auth";
-import { auth } from "@/lib/firebase";
+import { supabase } from "@/lib/supabase";
 
 export function ProfileTab() {
   const { userProfile, updateUserProfile } = useAuth();
@@ -15,6 +13,7 @@ export function ProfileTab() {
   const [bio, setBio] = useState(userProfile.bio || "");
   const [avatarUrl, setAvatarUrl] = useState(userProfile.avatarUrl || "");
   const [isEmailDialogOpen, setIsEmailDialogOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -26,24 +25,21 @@ export function ProfileTab() {
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      if (file.size > 5 * 1024 * 1024) {
-        toast.error("File size must be under 5MB");
-        return;
-      }
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setAvatarUrl(reader.result as string);
-      };
-      reader.readAsDataURL(file);
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error("File size must be under 5MB");
+      return;
     }
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      setAvatarUrl(reader.result as string);
+    };
+    reader.readAsDataURL(file);
   };
 
   const handleRemoveAvatar = () => {
     setAvatarUrl("");
-    if (fileInputRef.current) {
-      fileInputRef.current.value = "";
-    }
+    if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
   const handleSave = async () => {
@@ -51,50 +47,38 @@ export function ProfileTab() {
       toast.error("Name cannot be empty");
       return;
     }
+    setSaving(true);
     try {
       await updateUserProfile({
         name: name.trim(),
         email: email.trim(),
         bio: bio.trim(),
-        avatarUrl
+        avatarUrl,
       });
-      toast.success("Profile saved successfully");
+      toast.success("Profile updated");
     } catch (err: any) {
-      console.error("Failed to save profile:", err);
       toast.error(err.message || "Failed to save profile changes.");
+    } finally {
+      setSaving(false);
     }
   };
 
   const handleSendCode = async (newEmail: string) => {
-    const currentUser = auth.currentUser;
-    if (!currentUser) throw new Error("No authenticated user found.");
-    
-    try {
-      // Trigger Firebase email address change verification link
-      await verifyBeforeUpdateEmail(currentUser, newEmail.trim());
-    } catch (err: any) {
-      if (err.code === "auth/requires-recent-login") {
-        throw new Error("This operation is sensitive and requires a recent login. Please sign out, sign back in, and try again.");
-      }
-      throw err;
-    }
+    const { data } = await supabase.auth.getUser();
+    if (!data?.user) throw new Error("No authenticated user found.");
+    const { error } = await supabase.auth.updateUser({ email: newEmail.trim() });
+    if (error) throw error;
   };
 
-  const handleVerify = async (newEmail: string, code: string) => {
-    const currentUser = auth.currentUser;
-    if (!currentUser) throw new Error("No authenticated user found.");
-
-    // Reload the user credentials to check if they have clicked the link
-    await currentUser.reload();
-    const updatedUser = auth.currentUser;
-
+  const handleVerify = async (newEmail: string, _code: string) => {
+    const { data } = await supabase.auth.getUser();
+    const updatedUser = data?.user;
     if (updatedUser && updatedUser.email?.toLowerCase() === newEmail.trim().toLowerCase()) {
-      // Complete update on Supabase profile
       await updateUserProfile({
         name: name.trim(),
         email: newEmail.trim(),
         bio: bio.trim(),
-        avatarUrl
+        avatarUrl,
       });
       setEmail(newEmail.trim());
     } else {
@@ -103,137 +87,116 @@ export function ProfileTab() {
   };
 
   return (
-    <div className="space-y-6 w-full">
-      {/* Redesigned Profile Card */}
-      <div className="bg-card border border-border rounded-xl p-4 sm:p-8 shadow-sm relative overflow-hidden">
-        <div className="flex flex-col gap-2 mb-8 border-b border-border/40 pb-6">
-          <h2 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
-            <User className="text-primary w-6 h-6" /> Profile Settings
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            Customize your identity and visual display settings within Hactiq.
-          </p>
-        </div>
+    <div className="space-y-6">
+      <div>
+        <h1 className="font-display-heading text-[26px] leading-[1.2] text-foreground">
+          Profile
+        </h1>
+        <p className="text-[13px] text-muted-foreground mt-1">
+          Update your display name, avatar, email, and bio.
+        </p>
+      </div>
 
-        {/* Two-Column Layout */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          {/* Left Column: Avatar & Mini Bio card */}
-          <div className="lg:col-span-4 flex flex-col items-center justify-center p-6 bg-input-background border border-border rounded-2xl text-center">
-            <div className="relative group mb-6">
-              <Avatar className="w-32 h-32 border-2 border-primary/40 shadow-xl group-hover:border-primary transition-all duration-300">
-                {avatarUrl ? (
-                  <AvatarImage src={avatarUrl} alt={name} referrerPolicy="no-referrer" className="object-cover" />
-                ) : null}
-                <AvatarFallback className="text-4xl font-bold bg-primary/20 text-primary">
-                  {userProfile.avatar}
-                </AvatarFallback>
-              </Avatar>
-              <button
-                onClick={() => fileInputRef.current?.click()}
-                className="absolute inset-0 bg-black/60 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200 cursor-pointer"
-              >
-                <Camera className="w-6 h-6 text-white" />
-              </button>
-            </div>
-
-            <div className="flex flex-col gap-2 w-full">
-              <div className="flex gap-2 justify-center">
-                <button
-                  onClick={() => fileInputRef.current?.click()}
-                  className="px-3 py-1.5 text-xs font-semibold bg-primary hover:bg-primary/95 text-primary-foreground rounded-lg transition-colors cursor-pointer"
-                >
-                  Change Photo
-                </button>
-                {avatarUrl && (
-                  <button
-                    onClick={handleRemoveAvatar}
-                    className="px-3 py-1.5 text-xs font-semibold bg-destructive/10 hover:bg-destructive/20 text-destructive rounded-lg transition-colors cursor-pointer"
-                  >
-                    <Trash className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </div>
-              <p className="text-[11px] text-muted-foreground mt-2">
-                JPG, PNG or GIF. Max 5MB.
-              </p>
-              <input
-                type="file"
-                ref={fileInputRef}
-                onChange={handleFileChange}
-                accept="image/*"
-                className="hidden"
-              />
-            </div>
-
-            {/* Quick Status */}
-            <div className="w-full mt-6 pt-6 border-t border-border/40 text-left space-y-2.5">
-              <div className="text-xs text-muted-foreground">
-                <span className="font-semibold text-foreground">Joined:</span> Active Session
-              </div>
-              <div className="text-xs text-muted-foreground">
-                <span className="font-semibold text-foreground">Status:</span> Connected
-              </div>
+      <div className="divide-y divide-border border-t border-b border-border">
+        {/* Avatar row */}
+        <div className="py-4.5 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <Avatar className="w-12 h-12 border border-border shrink-0">
+              {avatarUrl ? (
+                <AvatarImage src={avatarUrl} alt={name} referrerPolicy="no-referrer" className="object-cover" />
+              ) : null}
+              <AvatarFallback className="text-[14px] font-medium bg-muted text-foreground">
+                {userProfile.avatar}
+              </AvatarFallback>
+            </Avatar>
+            <div className="min-w-0">
+              <p className="text-[14px] font-medium text-foreground">Photo</p>
+              <p className="text-[12px] text-muted-foreground mt-0.5">JPG, PNG or GIF · Max 5MB</p>
             </div>
           </div>
-
-          {/* Right Column: Form Inputs */}
-          <div className="lg:col-span-8 space-y-6">
-            <div className="space-y-4">
-              <div className="grid gap-2">
-                <Label htmlFor="name" className="text-sm font-semibold text-foreground flex items-center gap-1.5">
-                  Full Name
-                </Label>
-                <input
-                  id="name"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. Alex Chen"
-                  className="w-full h-11 px-4 bg-background border border-border rounded-lg text-sm text-foreground focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-all duration-150"
-                />
-              </div>
-
-              <div className="grid gap-2">
-                <Label className="text-sm font-semibold text-foreground flex items-center gap-1.5">
-                  Email Address
-                </Label>
-                <div
-                  onClick={() => setIsEmailDialogOpen(true)}
-                  className="flex items-center justify-between bg-input-background hover:bg-muted/40 transition border border-border rounded-lg h-11 px-4 cursor-pointer text-foreground text-sm select-none"
-                >
-                  <div className="flex items-center gap-2">
-                    <Mail className="w-4 h-4 text-muted-foreground" />
-                    <span>{email}</span>
-                  </div>
-                  <span className="text-xs font-semibold text-primary hover:underline">Verify Change</span>
-                </div>
-              </div>
-
-              <div className="grid gap-2">
-                <Label htmlFor="bio" className="text-sm font-semibold text-foreground flex items-center gap-1.5">
-                  Bio
-                </Label>
-                <textarea
-                  id="bio"
-                  value={bio}
-                  onChange={(e) => setBio(e.target.value)}
-                  placeholder="Tell your team about yourself..."
-                  rows={4}
-                  className="w-full p-4 bg-background border border-border rounded-lg text-sm text-foreground focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-all duration-150 resize-none"
-                />
-              </div>
-            </div>
-
-            {/* Prominent Action Bar */}
-            <div className="pt-4 flex justify-end">
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-muted text-[12px] font-medium text-foreground transition-colors cursor-pointer"
+            >
+              Change
+            </button>
+            {avatarUrl && (
               <button
-                onClick={handleSave}
-                className="w-full sm:w-auto px-6 py-3 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold rounded-lg flex items-center justify-center gap-2 shadow-sm transition-all duration-200 cursor-pointer text-sm"
+                type="button"
+                onClick={handleRemoveAvatar}
+                className="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-destructive/10 hover:text-destructive text-[12px] font-medium text-muted-foreground transition-colors cursor-pointer"
               >
-                <Save className="w-4 h-4" /> Save Changes
+                Remove
               </button>
-            </div>
+            )}
+            <input
+              type="file"
+              ref={fileInputRef}
+              onChange={handleFileChange}
+              accept="image/*"
+              className="hidden"
+            />
           </div>
         </div>
+
+        {/* Full name */}
+        <div className="py-4.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <p className="text-[14px] font-medium text-foreground">Full name</p>
+            <p className="text-[12px] text-muted-foreground mt-0.5">Shown on your profile and shared boards.</p>
+          </div>
+          <input
+            id="profile-name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Your name"
+            className="w-full sm:w-64 h-8 px-3 bg-background border border-border rounded-[8px] text-[13px] text-foreground focus:outline-none focus:border-foreground/50 shrink-0"
+          />
+        </div>
+
+        {/* Email */}
+        <div className="py-4.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[14px] font-medium text-foreground">Email</p>
+            <p className="text-[12px] font-mono text-muted-foreground truncate mt-0.5">{email}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setIsEmailDialogOpen(true)}
+            className="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-muted text-[12px] font-medium text-foreground transition-colors cursor-pointer shrink-0 self-start sm:self-center"
+          >
+            Change email
+          </button>
+        </div>
+
+        {/* Bio */}
+        <div className="py-4.5 space-y-2">
+          <div>
+            <p className="text-[14px] font-medium text-foreground">Bio</p>
+            <p className="text-[12px] text-muted-foreground mt-0.5">Optional short note about what you are working on.</p>
+          </div>
+          <textarea
+            id="profile-bio"
+            value={bio}
+            onChange={(e) => setBio(e.target.value)}
+            placeholder="Write a short bio..."
+            rows={3}
+            className="w-full px-3 py-2 bg-background border border-border rounded-[8px] text-[13px] text-foreground focus:outline-none focus:border-foreground/50 resize-none"
+          />
+        </div>
+      </div>
+
+      <div className="flex justify-end">
+        <button
+          type="button"
+          onClick={handleSave}
+          disabled={saving}
+          className="h-8 px-4 rounded-[8px] bg-foreground hover:opacity-90 text-background text-[12px] font-medium transition-opacity cursor-pointer disabled:opacity-50"
+        >
+          {saving ? "Saving..." : "Save changes"}
+        </button>
       </div>
 
       <EmailVerificationDialog

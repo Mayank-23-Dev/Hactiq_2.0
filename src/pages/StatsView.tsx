@@ -1,745 +1,544 @@
 // src/pages/StatsView.tsx
-import { useState, useMemo, useCallback } from "react";
+import { useState, useMemo } from "react";
+import { useNavigate } from "react-router";
 import { Layout } from "../app/components/Layout";
 import { useApp } from "../app/store";
-import {
-  Flame as Fire,
-  CheckCircle,
-  ListChecks,
-  Bot,
-  Sparkles,
-  RefreshCw,
-  BarChart3,
-  ChevronLeft,
-  ChevronRight,
-  Calendar,
-  RotateCcw
-} from "lucide-react";
+import { format, subDays, eachDayOfInterval, startOfDay } from "date-fns";
+import { Flame, Sparkles, ArrowRight, Loader2, Target } from "lucide-react";
 import { toast } from "sonner";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue
-} from "@/components/ui/select";
-import {
-  format,
-  subDays,
-  eachDayOfInterval,
-  startOfWeek,
-  endOfWeek,
-  startOfMonth,
-  endOfMonth,
-  subWeeks,
-  addWeeks,
-  subMonths,
-  addMonths,
-  isSameWeek,
-  isSameMonth,
-  isWithinInterval,
-  parseISO,
-  isBefore,
-  getDaysInMonth
-} from "date-fns";
 import ReactMarkdown from "react-markdown";
-
-// Subcomponents
 import { WeeklyPerformanceChart } from "../app/components/stats/WeeklyPerformanceChart";
-import { CategoryBreakdownChart } from "../app/components/stats/CategoryBreakdownChart";
 import { ProductivityCharts } from "../app/components/stats/ProductivityCharts";
 import { PriorityAndTrendCharts } from "../app/components/stats/PriorityAndTrendCharts";
-import { MoodCorrelationChart } from "../app/components/stats/MoodCorrelationChart";
 import { StreakAndMilestones } from "../app/components/stats/StreakAndMilestones";
-import { DailyActivityHeatmap } from "../app/components/stats/DailyActivityHeatmap";
 import { ErrorBoundary } from "../app/components/ErrorBoundary";
-
-// Helper calculations
 import {
   calculateCurrentStreak,
   getWeekdayPerformance,
   getHourlyProductivity,
   getPriorityBreakdown,
-  getMoodEnergyCorrelation,
-  getAverageCompletionTime,
   getGoalTrend,
-  getUnfinishedBusiness,
   getMilestones,
+  getUnfinishedBusiness,
   getProjectedStreak,
-  getDailyHeatmap
+  getAverageCompletionTime,
 } from "../lib/stats-helper";
 import { generateInsights } from "../lib/groq";
+import { isAIConfigured } from "../lib/ai";
 
-type TimeframeType = "week" | "month" | "all";
+const CATEGORY_COLORS = ["#16a34a", "#2563eb", "#ea580c", "#7c3aed", "#525252"];
+type RangeKey = "7d" | "30d" | "90d" | "all";
+
+const RANGE_OPTIONS: { id: RangeKey; label: string }[] = [
+  { id: "7d", label: "7d" },
+  { id: "30d", label: "30d" },
+  { id: "90d", label: "90d" },
+  { id: "all", label: "All" },
+];
 
 export default function StatsView() {
-  const { goals, dailyMetadata, groqApiKey, aiFeaturesConfig, customConfig } = useApp();
-  const [isCoaching, setIsCoaching] = useState(false);
+  const { goals, streakGoals, templates, groqApiKey } = useApp();
+  const navigate = useNavigate();
+
+  const [tab, setTab] = useState<"overview" | "details">("overview");
+  const [range, setRange] = useState<RangeKey>("30d");
   const [aiAdvice, setAiAdvice] = useState<string | null>(null);
-  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [isCoaching, setIsCoaching] = useState(false);
 
-  // Timeframe and Navigation States
-  const [timeframe, setTimeframe] = useState<TimeframeType>("week");
-  const [selectedDate, setSelectedDate] = useState<Date>(new Date());
+  const allGoals = goals || [];
+  const safeGoals = useMemo(() => {
+    if (range === "all") return allGoals;
+    const days = range === "7d" ? 7 : range === "30d" ? 30 : 90;
+    const cutoff = format(subDays(startOfDay(new Date()), days - 1), "yyyy-MM-dd");
+    return allGoals.filter((g) => g && g.date && g.date >= cutoff);
+  }, [allGoals, range]);
 
-  // Recalculate/refresh insights simulation
-  const handleRefresh = useCallback(() => {
-    setIsRefreshing(true);
-    const timer = setTimeout(() => {
-      setIsRefreshing(false);
-      toast.success("Insights and analytics updated successfully");
-    }, 450);
-    return () => clearTimeout(timer);
-  }, []);
+  const totalGoals = safeGoals.length;
+  const completedGoals = safeGoals.filter((g) => g && g.completed).length;
+  const completionRate = totalGoals > 0 ? Math.round((completedGoals / totalGoals) * 100) : 0;
+  const currentStreak = calculateCurrentStreak(allGoals);
+  const activeHabits = (streakGoals || []).filter((s) => s && s.active).length;
 
-  // Compute date interval based on active timeframe
-  const { periodStart, periodEnd, periodLabel, isCurrentPeriod, canGoNext } = useMemo(() => {
-    const now = new Date();
-    if (timeframe === "week") {
-      const start = startOfWeek(selectedDate, { weekStartsOn: 1 });
-      const end = endOfWeek(selectedDate, { weekStartsOn: 1 });
-      const label = `${format(start, "MMM d")} – ${format(end, "MMM d, yyyy")}`;
-      const isCurrent = isSameWeek(selectedDate, now, { weekStartsOn: 1 });
-      const canNext = !isCurrent && isBefore(selectedDate, now);
-      return { periodStart: start, periodEnd: end, periodLabel: label, isCurrentPeriod: isCurrent, canGoNext: canNext };
-    } else if (timeframe === "month") {
-      const start = startOfMonth(selectedDate);
-      const end = endOfMonth(selectedDate);
-      const label = format(selectedDate, "MMMM yyyy");
-      const isCurrent = isSameMonth(selectedDate, now);
-      const canNext = !isCurrent && isBefore(selectedDate, now);
-      return { periodStart: start, periodEnd: end, periodLabel: label, isCurrentPeriod: isCurrent, canGoNext: canNext };
-    } else {
+  // Monthly Plans progress summary (from Goals / templates)
+  const planSummaries = useMemo(() => {
+    return (templates || []).slice(0, 6).map((t) => {
+      const items = t.items || [];
+      if (items.length === 0) {
+        return { id: t.id, name: t.name, pct: 0, done: 0, total: 0, dueDate: t.dueDate };
+      }
+      let pctSum = 0;
+      let done = 0;
+      items.forEach((item) => {
+        const hasMetric =
+          item.targetValue !== undefined && item.targetValue > (item.startValue ?? 0);
+        if (hasMetric) {
+          const start = item.startValue ?? 0;
+          const target = item.targetValue ?? 1;
+          const current = item.currentValue ?? start;
+          const ratio = Math.min(1, Math.max(0, (current - start) / (target - start)));
+          pctSum += ratio;
+          if (ratio >= 1) done++;
+        } else {
+          const isDone = (item.currentValue ?? 0) >= 1;
+          pctSum += isDone ? 1 : 0;
+          if (isDone) done++;
+        }
+      });
       return {
-        periodStart: null,
-        periodEnd: null,
-        periodLabel: "All-Time Overview",
-        isCurrentPeriod: true,
-        canGoNext: false
+        id: t.id,
+        name: t.name,
+        pct: Math.round((pctSum / items.length) * 100),
+        done,
+        total: items.length,
+        dueDate: t.dueDate,
       };
-    }
-  }, [timeframe, selectedDate]);
+    });
+  }, [templates]);
 
-  // Navigation handlers
-  const handlePrev = useCallback(() => {
-    if (timeframe === "week") {
-      setSelectedDate(prev => subWeeks(prev, 1));
-    } else if (timeframe === "month") {
-      setSelectedDate(prev => subMonths(prev, 1));
-    }
-  }, [timeframe]);
-
-  const handleNext = useCallback(() => {
-    if (timeframe === "week") {
-      setSelectedDate(prev => addWeeks(prev, 1));
-    } else if (timeframe === "month") {
-      setSelectedDate(prev => addMonths(prev, 1));
-    }
-  }, [timeframe]);
-
-  const handleResetToCurrent = useCallback(() => {
-    setSelectedDate(new Date());
-  }, []);
-
-  // Filter goals specifically for the active period
-  const periodGoals = useMemo(() => {
-    if (!goals || goals.length === 0) return [];
-    if (timeframe === "all" || !periodStart || !periodEnd) {
-      return goals;
-    }
-
-    return goals.filter(g => {
-      if (!g.date) return false;
-      try {
-        const goalDate = parseISO(g.date);
-        return isWithinInterval(goalDate, { start: periodStart, end: periodEnd });
-      } catch {
-        return false;
+  // 12-week compact heatmap matrix (uses all goals so streak history stays rich)
+  const { heatmapCols, monthLabels } = useMemo(() => {
+    const today = startOfDay(new Date());
+    const start = subDays(today, 83);
+    const days = eachDayOfInterval({ start, end: today });
+    const countsByDay: Record<string, number> = {};
+    allGoals.forEach((g) => {
+      if (g?.completed && g.date) {
+        countsByDay[g.date] = (countsByDay[g.date] || 0) + 1;
       }
     });
-  }, [goals, timeframe, periodStart, periodEnd]);
 
-  // Summary Metrics
-  const currentStreak = useMemo(() => calculateCurrentStreak(goals || []), [goals]);
-  const allTimeGoalsSet = useMemo(() => (goals || []).length, [goals]);
-  const allTimeCompleted = useMemo(() => (goals || []).filter(g => g.completed).length, [goals]);
-
-  const periodGoalsSet = useMemo(() => periodGoals.length, [periodGoals]);
-  const periodCompleted = useMemo(() => periodGoals.filter(g => g.completed).length, [periodGoals]);
-  const periodRate = useMemo(() => {
-    return periodGoalsSet > 0 ? Math.round((periodCompleted / periodGoalsSet) * 100) : 0;
-  }, [periodGoalsSet, periodCompleted]);
-
-  // Performance Chart Data (Days in selected week or month)
-  const performanceData = useMemo(() => {
-    let days: Date[] = [];
-    if (timeframe === "week" && periodStart && periodEnd) {
-      days = eachDayOfInterval({ start: periodStart, end: periodEnd });
-    } else if (timeframe === "month" && periodStart && periodEnd) {
-      days = eachDayOfInterval({ start: periodStart, end: periodEnd });
-    } else {
-      // All-time: fallback to last 30 days
-      days = eachDayOfInterval({
-        start: subDays(new Date(), 29),
-        end: new Date()
-      });
+    const cols: { dateStr: string; count: number; isToday: boolean }[][] = [];
+    for (let i = 0; i < days.length; i += 7) {
+      cols.push(
+        days.slice(i, i + 7).map((d) => {
+          const dateStr = format(d, "yyyy-MM-dd");
+          return {
+            dateStr,
+            count: countsByDay[dateStr] || 0,
+            isToday: dateStr === format(today, "yyyy-MM-dd"),
+          };
+        })
+      );
     }
 
-    return days.map(day => {
-      const dStr = format(day, "yyyy-MM-dd");
-      const dayGoals = (goals || []).filter(g => g.date === dStr);
+    const labels: { label: string; colIdx: number }[] = [];
+    let lastMonth = "";
+    cols.forEach((col, idx) => {
+      const m = format(new Date(col[0].dateStr + "T00:00:00"), "MMM");
+      if (m !== lastMonth) {
+        labels.push({ label: m, colIdx: idx });
+        lastMonth = m;
+      }
+    });
+
+    return { heatmapCols: cols, monthLabels: labels };
+  }, [allGoals]);
+
+  // Categories breakdown (live percentages for selected range)
+  const categories = useMemo(() => {
+    const counts: Record<string, number> = {};
+    safeGoals.forEach((g) => {
+      const cat = g?.category || "Other";
+      counts[cat] = (counts[cat] || 0) + 1;
+    });
+    const entries = Object.entries(counts)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 5);
+    const sum = entries.reduce((acc, [, v]) => acc + v, 0) || 1;
+    return entries.map(([name, count], idx) => ({
+      name,
+      count,
+      pct: Math.round((count / sum) * 100),
+      color: CATEGORY_COLORS[idx % CATEGORY_COLORS.length],
+    }));
+  }, [safeGoals]);
+
+  const arcRadius = 70;
+  const arcCirc = Math.PI * arcRadius;
+  const arcOffset = arcCirc * (1 - Math.max(0, Math.min(100, completionRate)) / 100);
+
+  const weeklyChartData = useMemo(() => {
+    const today = startOfDay(new Date());
+    const numDays = range === "7d" ? 7 : range === "30d" ? 14 : 7;
+    return Array.from({ length: numDays }, (_, i) => {
+      const d = subDays(today, numDays - 1 - i);
+      const dStr = format(d, "yyyy-MM-dd");
+      const dayGoals = allGoals.filter((g) => g && g.date === dStr);
       return {
-        date: day,
+        date: d,
         set: dayGoals.length,
-        completed: dayGoals.filter(g => g.completed).length
+        completed: dayGoals.filter((g) => g.completed).length,
       };
     });
-  }, [goals, timeframe, periodStart, periodEnd]);
+  }, [allGoals, range]);
 
-  // Category breakdown for selected period
-  const categoryData = useMemo(() => {
-    const categoriesList = customConfig?.categories || [];
-    const sourceGoals = periodGoals.length > 0 ? periodGoals : (goals || []);
+  const weekdayData = useMemo(() => getWeekdayPerformance(safeGoals), [safeGoals]);
+  const hourlyData = useMemo(() => getHourlyProductivity(safeGoals), [safeGoals]);
+  const priorityData = useMemo(() => getPriorityBreakdown(safeGoals), [safeGoals]);
+  const trendData = useMemo(() => getGoalTrend(safeGoals), [safeGoals]);
+  const milestones = useMemo(() => getMilestones(allGoals), [allGoals]);
+  const unfinishedGoals = useMemo(() => getUnfinishedBusiness(allGoals), [allGoals]);
+  const projectedStreak = useMemo(() => getProjectedStreak(allGoals), [allGoals]);
+  const avgTime = useMemo(() => getAverageCompletionTime(safeGoals), [safeGoals]);
 
-    return categoriesList
-      .map(cat => {
-        const catGoals = sourceGoals.filter(g => g.category === cat.id);
-        const rate =
-          catGoals.length > 0
-            ? Math.round((catGoals.filter(g => g.completed).length / catGoals.length) * 100)
-            : 0;
-        return {
-          name: cat.name,
-          total: catGoals.length,
-          completed: catGoals.filter(g => g.completed).length,
-          rate,
-          id: cat.id
-        };
-      })
-      .filter(c => c.total > 0);
-  }, [periodGoals, goals, customConfig?.categories]);
-
-  // Weekday Performance (derived from period goals, fallback to all goals if period empty)
-  const weekdayPerf = useMemo(() => {
-    const targetGoals = periodGoals.length > 0 ? periodGoals : (goals || []);
-    return getWeekdayPerformance(targetGoals);
-  }, [periodGoals, goals]);
-
-  // Hourly Productivity
-  const hourlyProductivity = useMemo(() => {
-    const targetGoals = periodGoals.length > 0 ? periodGoals : (goals || []);
-    return getHourlyProductivity(targetGoals);
-  }, [periodGoals, goals]);
-
-  // Priority Breakdown
-  const priorityBreakdown = useMemo(() => {
-    const targetGoals = periodGoals.length > 0 ? periodGoals : (goals || []);
-    return getPriorityBreakdown(targetGoals);
-  }, [periodGoals, goals]);
-
-  // Mood/Energy Correlation
-  const moodCorrelation = useMemo(
-    () => getMoodEnergyCorrelation(goals || [], dailyMetadata || {}),
-    [goals, dailyMetadata]
-  );
-
-  // Avg Completion Time
-  const avgTime = useMemo(() => getAverageCompletionTime(goals || []), [goals]);
-
-  // Trend Data (30 Days)
-  const trendData = useMemo(() => getGoalTrend(goals || []), [goals]);
-
-  // Unfinished business
-  const unfinishedGoals = useMemo(() => getUnfinishedBusiness(goals || []), [goals]);
-
-  // Milestone checks
-  const milestones = useMemo(() => getMilestones(goals || []), [goals]);
-
-  // Projected Streak
-  const projectedStreak = useMemo(() => getProjectedStreak(goals || []), [goals]);
-
-  // Heatmap completed daily count
-  const heatmapData = useMemo(() => getDailyHeatmap(goals || []), [goals]);
-
-  // Velocity Calculation for selected timeframe
-  const velocityMetrics = useMemo(() => {
-    if (timeframe === "week") {
-      const daysCount = 7;
-      const velocity = (periodCompleted / daysCount).toFixed(1);
-      return {
-        rateLabel: "Goal Velocity (This Week)",
-        velocity: `${velocity} goals/day`,
-        periodDone: `${periodCompleted} completed`,
-        allTimeDone: `${allTimeCompleted} total completed`
-      };
-    } else if (timeframe === "month") {
-      const daysCount = getDaysInMonth(selectedDate);
-      const velocity = (periodCompleted / daysCount).toFixed(1);
-      return {
-        rateLabel: "Goal Velocity (This Month)",
-        velocity: `${velocity} goals/day`,
-        periodDone: `${periodCompleted} completed`,
-        allTimeDone: `${allTimeCompleted} total completed`
-      };
-    } else {
-      const days = 30;
-      const velocity = (periodCompleted / Math.max(days, 1)).toFixed(1);
-      return {
-        rateLabel: "Goal Velocity (30 Days)",
-        velocity: `${velocity} goals/day`,
-        periodDone: `${periodCompleted} completed`,
-        allTimeDone: `${allTimeCompleted} total completed`
-      };
+  const handleGenerateAdvice = async () => {
+    if (!isAIConfigured(groqApiKey)) {
+      toast.error("Configure an AI provider in Settings → AI Coach first.");
+      return;
     }
-  }, [timeframe, periodCompleted, allTimeCompleted, selectedDate]);
-
-  // Available months for quick jumping (last 18 months)
-  const monthOptions = useMemo(() => {
-    const options: { label: string; date: Date }[] = [];
-    const now = new Date();
-    for (let i = 0; i < 18; i++) {
-      const d = subMonths(now, i);
-      options.push({
-        label: format(d, "MMMM yyyy"),
-        date: d
-      });
-    }
-    return options;
-  }, []);
-
-  // Available weeks for quick jumping (last 12 weeks)
-  const weekOptions = useMemo(() => {
-    const options: { label: string; date: Date }[] = [];
-    const now = new Date();
-    for (let i = 0; i < 12; i++) {
-      const d = subWeeks(now, i);
-      const start = startOfWeek(d, { weekStartsOn: 1 });
-      const end = endOfWeek(d, { weekStartsOn: 1 });
-      const prefix = i === 0 ? "This Week" : i === 1 ? "Last Week" : `${i} weeks ago`;
-      options.push({
-        label: `${prefix} (${format(start, "MMM d")} - ${format(end, "MMM d")})`,
-        date: d
-      });
-    }
-    return options;
-  }, []);
-
-  const handleGetInsights = async () => {
-    if (!groqApiKey) return toast.error("Groq API key required");
     setIsCoaching(true);
     try {
-      const targetGoals = periodGoals.length > 0 ? periodGoals : (goals || []);
-      const insights = await generateInsights(targetGoals, groqApiKey);
-      setAiAdvice(insights);
-    } catch (e: any) {
-      toast.error("Failed to generate insights: " + e.message);
+      const advice = await generateInsights(safeGoals.slice(0, 60), groqApiKey);
+      setAiAdvice(advice);
+    } catch (err: any) {
+      toast.error(err?.message || "Could not generate insights.");
     } finally {
       setIsCoaching(false);
     }
   };
 
-  // Empty state check
-  if (!goals || goals.length === 0) {
-    return (
-      <Layout title="Insights & Progress">
-        <div className="p-6 max-w-7xl mx-auto flex flex-col items-center justify-center min-h-[500px] text-center">
-          <div className="p-4 bg-muted/30 dark:bg-muted/15 rounded-full text-muted-foreground mb-4">
-            <BarChart3 className="w-12 h-12 text-primary opacity-60" />
-          </div>
-          <h2 className="text-xl font-bold text-foreground">No stats data available</h2>
-          <p className="text-sm text-muted-foreground mt-1 max-w-md">
-            Start tracking and completing goals in your Task list or Kanban board. Once you add and complete goals, insights and trends will display here.
-          </p>
-        </div>
-      </Layout>
-    );
-  }
-
   return (
-    <Layout title="Insights & Progress">
-      <div className="p-6 max-w-7xl mx-auto space-y-8">
-        {/* Page Title & Actions */}
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-          <div>
-            <h1 className="text-3xl font-extrabold tracking-tight text-foreground flex items-center gap-2">
-              <BarChart3 className="w-8 h-8 text-primary" />
-              Insights & Progress
+    <Layout title="Insights">
+      <div className="max-w-[1120px] mx-auto px-5 sm:px-8 py-7 space-y-6">
+        {/* Header + Range Filter + Underline Tabs */}
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h1 className="font-display-heading text-[28px] leading-[1.15] text-foreground">
+              Insights
             </h1>
-            <p className="text-sm text-muted-foreground mt-1">
-              Comprehensive analytics, trends, and productivity metrics.
-            </p>
-          </div>
-          <div className="flex items-center gap-3">
-            <button
-              onClick={handleRefresh}
-              className="bg-muted hover:bg-muted/80 text-foreground p-2 rounded-lg border border-border transition flex items-center justify-center cursor-pointer"
-              title="Recalculate Insights"
-            >
-              <RefreshCw size={18} className={isRefreshing ? "animate-spin" : ""} />
-            </button>
-            {aiFeaturesConfig?.aiInsights && (
-              <button
-                onClick={handleGetInsights}
-                disabled={isCoaching || goals.length === 0}
-                className="bg-primary/10 text-primary hover:bg-primary/20 font-bold py-2 px-4 rounded-lg border border-primary/20 transition flex items-center gap-2 disabled:opacity-50 cursor-pointer"
-              >
-                {isCoaching ? <Sparkles className="animate-spin" size={18} /> : <Bot size={18} />}
-                Ask AI Coach
-              </button>
-            )}
-          </div>
-        </div>
 
-        {/* Timeframe & Date Navigation Toolbar */}
-        <div className="bg-card border border-border rounded-2xl p-4 shadow-sm flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
-          {/* View Mode Selector: Week / Month / All Time */}
-          <div className="flex items-center p-1 bg-muted/60 rounded-xl border border-border/40 shrink-0">
-            <button
-              type="button"
-              onClick={() => setTimeframe("week")}
-              className={`px-4 py-2 text-xs font-bold rounded-lg transition-all cursor-pointer ${
-                timeframe === "week"
-                  ? "bg-background text-foreground shadow-xs border border-border"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              Week View
-            </button>
-            <button
-              type="button"
-              onClick={() => setTimeframe("month")}
-              className={`px-4 py-2 text-xs font-bold rounded-lg transition-all cursor-pointer ${
-                timeframe === "month"
-                  ? "bg-background text-foreground shadow-xs border border-border"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              Month View
-            </button>
-            <button
-              type="button"
-              onClick={() => setTimeframe("all")}
-              className={`px-4 py-2 text-xs font-bold rounded-lg transition-all cursor-pointer ${
-                timeframe === "all"
-                  ? "bg-background text-foreground shadow-xs border border-border"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              All Time
-            </button>
-          </div>
-
-          {/* Date Navigator (Previous / Next / Label) */}
-          {timeframe !== "all" ? (
-            <div className="flex items-center justify-center gap-2 flex-wrap">
-              <button
-                type="button"
-                onClick={handlePrev}
-                className="p-2 rounded-lg border border-border bg-input-background hover:bg-muted text-foreground transition cursor-pointer"
-                title={timeframe === "week" ? "Previous Week" : "Previous Month"}
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-
-              <div className="flex items-center gap-2 px-4 py-1.5 rounded-lg border border-border bg-input-background text-xs font-bold text-foreground">
-                <Calendar className="w-4 h-4 text-primary" />
-                <span>{periodLabel}</span>
+            <div className="flex items-center gap-2">
+              {/* Date Range Segmented Filter */}
+              <div className="inline-flex items-center p-0.5 rounded-[8px] border border-border bg-muted/60">
+                {RANGE_OPTIONS.map((opt) => {
+                  const active = range === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setRange(opt.id)}
+                      className={`h-7 px-2.5 rounded-[6px] text-[11px] font-mono font-medium transition-colors cursor-pointer ${
+                        active
+                          ? "bg-card text-foreground border border-border"
+                          : "text-muted-foreground hover:text-foreground border border-transparent"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
               </div>
 
               <button
                 type="button"
-                onClick={handleNext}
-                disabled={!canGoNext}
-                className="p-2 rounded-lg border border-border bg-input-background hover:bg-muted text-foreground transition disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
-                title={timeframe === "week" ? "Next Week" : "Next Month"}
+                onClick={handleGenerateAdvice}
+                disabled={isCoaching}
+                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-muted text-[12px] font-medium text-foreground transition-colors cursor-pointer"
               >
-                <ChevronRight className="w-4 h-4" />
+                {isCoaching ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-muted-foreground" strokeWidth={1.6} />
+                ) : (
+                  <Sparkles className="w-3.5 h-3.5 text-muted-foreground" strokeWidth={1.6} />
+                )}
+                AI summary
               </button>
-
-              {!isCurrentPeriod && (
-                <button
-                  type="button"
-                  onClick={handleResetToCurrent}
-                  className="px-2.5 py-1.5 rounded-lg border border-primary/30 bg-primary/10 text-primary text-xs font-semibold hover:bg-primary/20 transition flex items-center gap-1 cursor-pointer"
-                  title="Jump to current period"
-                >
-                  <RotateCcw className="w-3 h-3" />
-                  <span>Current {timeframe === "week" ? "Week" : "Month"}</span>
-                </button>
-              )}
             </div>
-          ) : (
-            <div className="flex items-center gap-2 px-4 py-2 rounded-lg border border-border bg-input-background text-xs font-semibold text-muted-foreground">
-              <span>Displaying complete history of all tracked goals</span>
-            </div>
-          )}
+          </div>
 
-          {/* Quick Dropdown Picker for Any Past Month / Week (shadcn UI Select) */}
-          <div className="flex items-center gap-2 shrink-0 self-end md:self-auto">
-            {timeframe === "month" && (
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-muted-foreground font-medium hidden sm:inline">Jump to:</span>
-                <Select
-                  value={format(selectedDate, "yyyy-MM")}
-                  onValueChange={val => {
-                    const [year, month] = val.split("-").map(Number);
-                    setSelectedDate(new Date(year, month - 1, 1));
-                  }}
-                >
-                  <SelectTrigger className="w-[170px] h-9 text-xs font-semibold bg-input-background border-border">
-                    <SelectValue placeholder="Select month" />
-                  </SelectTrigger>
-                  <SelectContent className="max-h-64 bg-card border-border shadow-xl">
-                    {monthOptions.map(opt => (
-                      <SelectItem
-                        key={format(opt.date, "yyyy-MM")}
-                        value={format(opt.date, "yyyy-MM")}
-                        className="text-xs font-medium cursor-pointer"
-                      >
-                        {opt.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            )}
-
-            {timeframe === "week" && (
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-muted-foreground font-medium hidden sm:inline">Jump to:</span>
-                <Select
-                  value={format(startOfWeek(selectedDate, { weekStartsOn: 1 }), "yyyy-MM-dd")}
-                  onValueChange={val => {
-                    const picked = parseISO(val);
-                    setSelectedDate(picked);
-                  }}
-                >
-                  <SelectTrigger className="w-[220px] h-9 text-xs font-semibold bg-input-background border-border">
-                    <SelectValue placeholder="Select week" />
-                  </SelectTrigger>
-                  <SelectContent className="max-h-64 bg-card border-border shadow-xl">
-                    {weekOptions.map(opt => (
-                      <SelectItem
-                        key={format(startOfWeek(opt.date, { weekStartsOn: 1 }), "yyyy-MM-dd")}
-                        value={format(startOfWeek(opt.date, { weekStartsOn: 1 }), "yyyy-MM-dd")}
-                        className="text-xs font-medium cursor-pointer"
-                      >
-                        {opt.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            )}
+          <div className="flex items-center gap-5 border-b border-border">
+            {(["overview", "details"] as const).map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => setTab(t)}
+                className={`pb-2.5 text-[13px] font-medium border-b-2 -mb-px transition-colors capitalize cursor-pointer ${
+                  tab === t
+                    ? "border-foreground text-foreground"
+                    : "border-transparent text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {t}
+              </button>
+            ))}
           </div>
         </div>
 
-        {/* AI Insights Card */}
-        {isCoaching ? (
-          <div className="p-6 rounded-xl border border-primary/20 bg-primary/5 animate-pulse flex items-start gap-4 shadow-sm">
-            <div className="p-3 bg-primary/10 rounded-full text-primary shrink-0 w-12 h-12 flex items-center justify-center">
-              <Bot size={26} className="opacity-50" />
-            </div>
-            <div className="flex-1 space-y-4 pt-1">
-              <div className="h-5 bg-primary/20 rounded w-1/3" />
-              <div className="space-y-2">
-                <div className="h-3.5 bg-primary/10 rounded w-full" />
-                <div className="h-3.5 bg-primary/10 rounded w-5/6" />
-                <div className="h-3.5 bg-primary/10 rounded w-4/5" />
-              </div>
-            </div>
+        {/* Optional AI Advice Callout */}
+        {aiAdvice && (
+          <div className="dub-card p-4 bg-muted/40 text-[13px] text-foreground prose prose-sm dark:prose-invert max-w-none">
+            <ReactMarkdown>{aiAdvice}</ReactMarkdown>
           </div>
-        ) : aiAdvice ? (
-          <div className="p-6 rounded-xl border border-primary/30 bg-primary/5 flex items-start gap-4 shadow-sm transition-all duration-300 animate-in fade-in slide-in-from-bottom-2">
-            <div className="p-3 bg-primary/10 rounded-full text-primary shrink-0">
-              <Bot size={26} />
-            </div>
-            <div className="flex-1">
-              <h3 className="font-bold text-primary mb-2 text-lg">
-                AI Coach Insights ({periodLabel})
-              </h3>
-              <div className="text-sm text-foreground/80 leading-relaxed space-y-2">
-                <ReactMarkdown
-                  components={{
-                    p: ({ children }) => <p className="mb-2 last:mb-0">{children}</p>,
-                    ul: ({ children }) => <ul className="list-disc pl-4 mb-2 space-y-1">{children}</ul>,
-                    ol: ({ children }) => <ol className="list-decimal pl-4 mb-2 space-y-1">{children}</ol>,
-                    li: ({ children }) => <li className="mb-0.5">{children}</li>,
-                    strong: ({ children }) => <strong className="font-bold text-foreground">{children}</strong>,
-                  }}
-                >
-                  {aiAdvice}
-                </ReactMarkdown>
-              </div>
-              <button
-                onClick={() => setAiAdvice(null)}
-                className="mt-4 text-xs text-primary hover:underline font-semibold cursor-pointer"
-              >
-                Dismiss Insights
-              </button>
-            </div>
-          </div>
-        ) : null}
+        )}
 
-        {/* Global Loading Overlay */}
-        {isRefreshing ? (
-          <div className="h-[400px] flex flex-col justify-center items-center gap-3">
-            <RefreshCw className="animate-spin text-primary w-8 h-8" />
-            <p className="text-sm text-muted-foreground font-medium">Analyzing goals and calculations...</p>
-          </div>
-        ) : (
+        {tab === "overview" ? (
           <>
-            {/* Top Summaries */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              <StatCard
-                icon={<Fire size={24} className="text-orange-500" />}
-                label="Current Streak"
-                value={`${currentStreak} Days`}
-                bgColor="bg-orange-500/10"
-                secondaryLabel="Active streak"
-              />
-              <StatCard
-                icon={<CheckCircle size={24} className="text-green-500" />}
-                label={
-                  timeframe === "week"
-                    ? "Week Completion Rate"
-                    : timeframe === "month"
-                    ? "Month Completion Rate"
-                    : "Overall Rate"
-                }
-                value={`${periodRate}%`}
-                bgColor="bg-green-500/10"
-                secondaryLabel={`${periodCompleted} of ${periodGoalsSet} completed in ${periodLabel}`}
-              />
-              <StatCard
-                icon={<ListChecks size={24} className="text-blue-500" />}
-                label={timeframe === "all" ? "Total Goals Set" : "Period Goals Set"}
-                value={timeframe === "all" ? allTimeGoalsSet.toString() : `${periodGoalsSet} Goals`}
-                bgColor="bg-blue-500/10"
-                secondaryLabel={
-                  timeframe === "all" ? "All time total" : `${allTimeGoalsSet} total all-time`
-                }
-              />
-            </div>
+            {/* Top 3-Column Bento Row */}
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+              {/* Card 1: Streak + 12-week heatmap */}
+              <div className="dub-card p-5 flex flex-col justify-between gap-5">
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <p className="text-[13px] font-medium text-muted-foreground">Streak</p>
+                    <Flame className={`w-3.5 h-3.5 ${currentStreak > 0 ? "text-[#16a34a]" : "text-muted-foreground"}`} strokeWidth={1.6} />
+                  </div>
+                  <p className="font-mono text-[28px] font-medium leading-tight text-foreground tabular-nums">
+                    {currentStreak} {currentStreak === 1 ? "day" : "days"}
+                  </p>
+                  <p className="text-[12px] text-muted-foreground mt-1">
+                    {currentStreak > 0
+                      ? "Keep completing one goal daily to extend it."
+                      : "Start a fresh streak today."}
+                  </p>
+                </div>
 
-            {/* Velocity Overview */}
-            <div className="bg-card/70 border border-border backdrop-blur-md rounded-2xl shadow-xl hover:border-violet-500/40 hover:shadow-[0_8px_30px_rgba(139,92,246,0.08)] transition-all duration-300">
-              <div className="py-6 p-6">
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 text-center divide-y sm:divide-y-0 sm:divide-x divide-border">
-                  <div className="pt-4 sm:pt-0">
-                    <p className="text-xs text-muted-foreground font-semibold uppercase tracking-wider">
-                      {velocityMetrics.rateLabel}
+                <div className="space-y-1.5">
+                  <div className="flex justify-between text-[10px] font-mono text-muted-foreground px-0.5">
+                    {monthLabels.map((m) => (
+                      <span key={m.label + m.colIdx}>{m.label}</span>
+                    ))}
+                  </div>
+                  <div className="grid grid-cols-12 gap-1.5">
+                    {heatmapCols.map((col, ci) => (
+                      <div key={ci} className="grid grid-rows-7 gap-1.5">
+                        {col.map((cell) => {
+                          let bg = "bg-muted border border-transparent";
+                          if (cell.count >= 4) bg = "bg-[#15803d] border border-transparent";
+                          else if (cell.count >= 2) bg = "bg-[#16a34a] border border-transparent";
+                          else if (cell.count === 1) bg = "bg-[#86efac] dark:bg-[#166534] border border-transparent";
+                          else if (cell.isToday) bg = "bg-transparent border border-dashed border-[#2563eb]";
+                          return (
+                            <div
+                              key={cell.dateStr}
+                              title={`${cell.dateStr}: ${cell.count} completed`}
+                              className={`aspect-square rounded-[4px] ${bg}`}
+                            />
+                          );
+                        })}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Card 2: Stacked KPI Cards */}
+              <div className="grid grid-rows-2 gap-4">
+                <div className="dub-card p-5 flex flex-col justify-between">
+                  <div>
+                    <p className="text-[13px] font-medium text-muted-foreground mb-1">
+                      Goals completed
                     </p>
-                    <p className="text-2xl font-extrabold mt-1 text-foreground">
-                      {velocityMetrics.velocity}
+                    <p className="font-mono text-[28px] font-medium text-foreground tabular-nums">
+                      {completedGoals.toLocaleString()}
                     </p>
                   </div>
-                  <div className="pt-4 sm:pt-0">
-                    <p className="text-xs text-muted-foreground font-semibold uppercase tracking-wider">
-                      Completed in Period
+                  <p className="text-[12px] text-muted-foreground mt-2">
+                    Out of {totalGoals.toLocaleString()} tracked ({range === "all" ? "all time" : `last ${range}`})
+                  </p>
+                </div>
+
+                <div className="dub-card p-5 flex flex-col justify-between">
+                  <div>
+                    <p className="text-[13px] font-medium text-muted-foreground mb-1">
+                      Active habits
                     </p>
-                    <p className="text-2xl font-extrabold mt-1 text-foreground">
-                      {velocityMetrics.periodDone}
-                    </p>
-                  </div>
-                  <div className="pt-4 sm:pt-0">
-                    <p className="text-xs text-muted-foreground font-semibold uppercase tracking-wider">
-                      Total Completed Goals
-                    </p>
-                    <p className="text-2xl font-extrabold mt-1 text-foreground">
-                      {velocityMetrics.allTimeDone}
+                    <p className="font-mono text-[22px] font-medium text-foreground tabular-nums">
+                      {activeHabits} {activeHabits === 1 ? "habit" : "habits"}
                     </p>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => navigate("/streak-goals")}
+                    className="mt-3 self-start inline-flex items-center gap-1.5 h-8 px-3.5 rounded-full bg-foreground hover:opacity-90 text-background text-[12px] font-medium transition-opacity cursor-pointer"
+                  >
+                    Manage habits
+                    <ArrowRight className="w-3 h-3" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Card 3: Accent Spotlight Gauge Card */}
+              <div className="rounded-[12px] border border-[#2563eb]/20 bg-[#eff6ff] dark:bg-[#0f2922] dark:border-[#16a34a]/30 p-5 flex flex-col justify-between">
+                <div className="flex items-center justify-between">
+                  <p className="text-[13px] font-medium text-[#1e3a8a] dark:text-[#d1fae5]">
+                    Completion rate
+                  </p>
+                  <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-white/80 dark:bg-black/25 text-[#2563eb] dark:text-[#6ee7b7]">
+                    {completionRate >= 75 ? "Strong" : completionRate >= 40 ? "Steady" : "Building"}
+                  </span>
+                </div>
+
+                <div className="flex flex-col items-center justify-center py-2">
+                  <svg viewBox="0 0 180 105" className="w-full max-w-[210px] overflow-visible">
+                    <path
+                      d="M 20 92 A 70 70 0 0 1 160 92"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="12"
+                      strokeLinecap="round"
+                      className="text-[#bfdbfe] dark:text-[#1f4d40]"
+                    />
+                    <path
+                      d="M 20 92 A 70 70 0 0 1 160 92"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="12"
+                      strokeLinecap="round"
+                      strokeDasharray={arcCirc}
+                      strokeDashoffset={arcOffset}
+                      className="text-[#2563eb] dark:text-[#6ee7b7] transition-all duration-500"
+                    />
+                  </svg>
+                  <p className="-mt-11 font-mono text-[32px] font-medium text-[#0f172a] dark:text-white tabular-nums">
+                    {completionRate}%
+                  </p>
+                  <p className="text-[12px] text-[#3b5998] dark:text-[#a7f3d0] mt-0.5">
+                    {range === "all" ? "overall completion" : `last ${range} completion`}
+                  </p>
                 </div>
               </div>
             </div>
 
-            {/* Performance Chart & Category Breakdown */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-              <ErrorBoundary>
-                <WeeklyPerformanceChart
-                  data={performanceData}
-                  title={
-                    timeframe === "month"
-                      ? `Monthly Performance`
-                      : timeframe === "week"
-                      ? `Weekly Performance`
-                      : `Performance Trend (Last 30 Days)`
-                  }
-                  subtitle={periodLabel}
-                  timeframe={timeframe}
-                />
-              </ErrorBoundary>
-              <ErrorBoundary>
-                <CategoryBreakdownChart data={categoryData} />
-              </ErrorBoundary>
+            {/* Monthly Goal Plans Progress */}
+            {planSummaries.length > 0 && (
+              <div className="dub-card overflow-hidden">
+                <div className="px-5 py-3.5 border-b border-border flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Target className="w-3.5 h-3.5 text-[#2563eb]" strokeWidth={1.7} />
+                    <h2 className="text-[14px] font-medium text-foreground">Monthly plans</h2>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => navigate("/goals")}
+                    className="text-[12px] text-muted-foreground hover:text-foreground inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    View all <ArrowRight className="w-3 h-3" />
+                  </button>
+                </div>
+                <div className="divide-y divide-border">
+                  {planSummaries.map((plan) => (
+                    <button
+                      key={plan.id}
+                      type="button"
+                      onClick={() => navigate("/goals")}
+                      className="w-full px-5 py-3 flex items-center justify-between gap-4 hover:bg-muted/30 transition-colors text-left cursor-pointer"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[13px] font-medium text-foreground truncate">
+                          {plan.name}
+                        </p>
+                        <p className="text-[11px] font-mono text-muted-foreground mt-0.5">
+                          {plan.done}/{plan.total} targets{plan.dueDate ? ` · Due ${plan.dueDate}` : ""}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-3 shrink-0">
+                        <div className="w-24 h-[3px] rounded-full bg-muted overflow-hidden hidden sm:block">
+                          <div
+                            className={`h-full rounded-full transition-all duration-300 ${
+                              plan.pct >= 100 ? "bg-[#16a34a]" : "bg-[#2563eb]"
+                            }`}
+                            style={{ width: `${plan.pct}%` }}
+                          />
+                        </div>
+                        <span className="text-[12px] font-mono text-foreground tabular-nums w-9 text-right">
+                          {plan.pct}%
+                        </span>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Bottom Section: Rhythm & Categories */}
+            <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-4">
+              <div className="dub-card p-5 space-y-4">
+                <div>
+                  <p className="text-[14px] font-medium text-foreground">
+                    {range === "30d" ? "Last 14 days" : "Recent rhythm"}
+                  </p>
+                  <p className="text-[12px] text-muted-foreground">
+                    Goals set vs. completed
+                  </p>
+                </div>
+                <ErrorBoundary>
+                  <WeeklyPerformanceChart
+                    data={weeklyChartData}
+                    title={range === "30d" ? "Last 14 days" : "Last 7 days"}
+                    subtitle="Goals set vs. completed"
+                    timeframe="week"
+                  />
+                </ErrorBoundary>
+              </div>
+
+              <div className="dub-card p-5 flex flex-col gap-4">
+                <div className="flex items-center justify-between">
+                  <p className="text-[14px] font-medium text-foreground">Categories</p>
+                  <span className="text-[12px] font-mono text-muted-foreground tabular-nums">
+                    {categories.length} groups
+                  </span>
+                </div>
+
+                <div className="h-2.5 w-full rounded-full bg-muted overflow-hidden flex gap-0.5">
+                  {categories.length === 0 ? (
+                    <div className="w-full h-full bg-muted" />
+                  ) : (
+                    categories.map((cat) => (
+                      <div
+                        key={cat.name}
+                        style={{ width: `${Math.max(cat.pct, 4)}%`, backgroundColor: cat.color }}
+                        className="h-full first:rounded-l-full last:rounded-r-full"
+                      />
+                    ))
+                  )}
+                </div>
+
+                {categories.length === 0 ? (
+                  <p className="text-[12px] text-muted-foreground py-3">
+                    Add goals with categories to see your focus mix here.
+                  </p>
+                ) : (
+                  <div className="space-y-2.5">
+                    {categories.map((cat) => (
+                      <div
+                        key={cat.name}
+                        className="flex items-center justify-between text-[13px]"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span
+                            className="w-2 h-2 rounded-full shrink-0"
+                            style={{ backgroundColor: cat.color }}
+                          />
+                          <span className="truncate text-foreground">{cat.name}</span>
+                        </div>
+                        <span className="font-mono text-muted-foreground tabular-nums ml-2 shrink-0">
+                          {cat.pct}%
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
-
-            <ErrorBoundary>
-              <ProductivityCharts weekdayData={weekdayPerf} hourlyData={hourlyProductivity} />
-            </ErrorBoundary>
-
-            <ErrorBoundary>
-              <PriorityAndTrendCharts priorityData={priorityBreakdown} trendData={trendData} />
-            </ErrorBoundary>
-
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-              <ErrorBoundary>
-                <MoodCorrelationChart data={moodCorrelation} />
-              </ErrorBoundary>
-              <ErrorBoundary>
-                <DailyActivityHeatmap data={heatmapData} />
-              </ErrorBoundary>
-            </div>
-
-            {/* Achievements, Streaks, and Pending Items */}
-            <StreakAndMilestones
-              milestones={milestones}
-              unfinishedGoals={unfinishedGoals}
-              projectedStreak={projectedStreak}
-              avgTime={avgTime}
-            />
           </>
+        ) : (
+          <div className="space-y-4">
+            <ErrorBoundary>
+              <ProductivityCharts hourlyData={hourlyData} weekdayData={weekdayData} />
+            </ErrorBoundary>
+            <ErrorBoundary>
+              <PriorityAndTrendCharts priorityData={priorityData} trendData={trendData} />
+            </ErrorBoundary>
+            <ErrorBoundary>
+              <StreakAndMilestones
+                milestones={milestones}
+                unfinishedGoals={unfinishedGoals}
+                projectedStreak={projectedStreak}
+                avgTime={avgTime}
+              />
+            </ErrorBoundary>
+          </div>
         )}
       </div>
     </Layout>
-  );
-}
-
-function StatCard({
-  icon,
-  label,
-  value,
-  bgColor,
-  secondaryLabel
-}: {
-  icon: React.ReactNode;
-  label: string;
-  value: string;
-  bgColor: string;
-  secondaryLabel?: string;
-}) {
-  let hoverGlow = "hover:border-primary/45 hover:shadow-[0_8px_30px_rgba(99,102,241,0.12)]";
-  if (label.toLowerCase().includes("streak")) {
-    hoverGlow = "hover:border-orange-500/40 hover:shadow-[0_8px_30px_rgba(249,115,22,0.12)]";
-  } else if (label.toLowerCase().includes("rate")) {
-    hoverGlow = "hover:border-green-500/40 hover:shadow-[0_8px_30px_rgba(16,185,129,0.12)]";
-  } else if (label.toLowerCase().includes("total") || label.toLowerCase().includes("goals")) {
-    hoverGlow = "hover:border-blue-500/40 hover:shadow-[0_8px_30px_rgba(59,130,246,0.12)]";
-  }
-
-  return (
-    <div
-      className={`bg-card/70 border border-border backdrop-blur-md rounded-2xl shadow-xl flex items-center p-6 hover:-translate-y-0.5 transition-all duration-300 ${hoverGlow}`}
-    >
-      <div className={`${bgColor} p-3.5 rounded-xl mr-4 shrink-0`}>{icon}</div>
-      <div className="min-w-0">
-        <p className="text-xs text-muted-foreground font-semibold uppercase tracking-wider">{label}</p>
-        <h3 className="text-2xl font-black mt-1 text-foreground truncate">{value}</h3>
-        {secondaryLabel && (
-          <p className="text-[10px] text-muted-foreground/80 mt-0.5 truncate">{secondaryLabel}</p>
-        )}
-      </div>
-    </div>
   );
 }

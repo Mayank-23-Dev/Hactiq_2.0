@@ -22,7 +22,6 @@ import { useSortable, SortableContext, verticalListSortingStrategy } from "@dnd-
 import { CSS } from "@dnd-kit/utilities";
 import { useApp, Task, Priority, getLocalDateString } from "../store";
 import { useAuth } from "../../contexts/AuthContext";
-import { auth } from "@/lib/firebase";
 import { TaskDetail } from "./TaskDetail";
 import { Layout } from "./Layout";
 import { ShareBoardDialog } from "./collab/ShareBoardDialog";
@@ -30,7 +29,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Progress } from "@/components/ui/progress";
-import { supabase } from "@/lib/supabase";
+import { supabase, getAuthUser } from "@/lib/supabase";
 import {
   Dialog,
   DialogContent,
@@ -126,8 +125,8 @@ function TaskCard({
       {...attributes}
       {...listeners}
       onClick={onClick}
-      className={`bg-card/40 dark:bg-zinc-900/40 border border-border/50 hover:border-muted-foreground/30 rounded-xl p-4.5 cursor-pointer hover:shadow-lg transition-all duration-300 group relative overflow-hidden backdrop-blur-xs select-none ${
-        isDragging ? "opacity-30 scale-95" : "hover:-translate-y-0.5"
+      className={`bg-card border border-border hover:border-[#d4d4d4] rounded-[10px] p-4 cursor-pointer transition-colors group relative overflow-hidden select-none ${
+        isDragging ? "opacity-40" : ""
       }`}
     >
       {/* Ambient color gradient line on top of each card */}
@@ -345,19 +344,18 @@ function Column({
     <div
       ref={setNodeRef}
       style={{
-        borderColor: isOver ? `${boardColor}4d` : undefined,
-        boxShadow: isOver ? `0 0 25px ${boardColor}14` : undefined
+        borderColor: isOver ? `${boardColor}66` : undefined,
       }}
-      className={`flex flex-col bg-card/25 dark:bg-zinc-950/20 border border-border/40 backdrop-blur-lg rounded-2xl w-full h-full transition-all duration-300 overflow-hidden ${
-        isOver ? "border-primary/50 shadow-md" : "hover:border-border/70 shadow-xs"
+      className={`flex flex-col bg-[#fafafa] dark:bg-muted/30 border border-border rounded-[12px] w-full h-full transition-colors overflow-hidden ${
+        isOver ? "border-[#2563eb]" : ""
       }`}
     >
       {/* Top accent line */}
-      <div style={{ backgroundColor: boardColor }} className="h-1 w-full opacity-60" />
+      <div style={{ backgroundColor: boardColor }} className="h-[2px] w-full opacity-80" />
 
       {/* Column Header */}
       <div 
-        className="flex items-center gap-2.5 px-4.5 py-4 border-b border-border/10 bg-card/15 shrink-0 select-none hover:bg-card/30 transition-colors"
+        className="flex items-center gap-2.5 px-4 py-3 border-b border-border bg-card shrink-0 select-none"
       >
         {editingTitle ? (
           <input
@@ -702,12 +700,12 @@ export function BoardPage() {
       const col2Id = `c${Date.now()}2`;
       const col3Id = `c${Date.now()}3`;
       
-      const userId = auth.currentUser?.uid;
+      const userId = getAuthUser()?.uid;
       if (userId && isAuthenticated) {
         supabase.from("columns").insert([
-          { id: col1Id, board_id: board.id, title: "To Do" },
-          { id: col2Id, board_id: board.id, title: "In Progress" },
-          { id: col3Id, board_id: board.id, title: "Done" }
+          { id: col1Id, board_id: board.id, title: "To Do", order: 0 },
+          { id: col2Id, board_id: board.id, title: "In Progress", order: 1 },
+          { id: col3Id, board_id: board.id, title: "Done", order: 2 }
         ]).then(({ error }) => {
           if (error) {
             console.error("Error creating default columns in Supabase:", error);

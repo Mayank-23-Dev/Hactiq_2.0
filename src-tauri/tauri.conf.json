@@ -1,0 +1,82 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Hactiq",
+  "version": "1.0.0",
+  "identifier": "com.mayankdev.hactiq",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:5173",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "splashscreen",
+        "title": "Hactiq",
+        "url": "/splash.html",
+        "width": 520,
+        "height": 310,
+        "center": true,
+        "resizable": false,
+        "decorations": false,
+        "shadow": true,
+        "backgroundColor": "#ffffff"
+      },
+      {
+        "label": "main",
+        "title": "Hactiq",
+        "width": 1240,
+        "height": 800,
+        "minWidth": 900,
+        "minHeight": 620,
+        "center": true,
+        "resizable": true,
+        "decorations": false,
+        "shadow": true,
+        "visible": false,
+        "backgroundColor": "#121215"
+      },
+      {
+        "label": "quick-add",
+        "title": "Quick Add Goal",
+        "url": "/quick-add",
+        "width": 520,
+        "height": 132,
+        "center": true,
+        "resizable": false,
+        "decorations": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "shadow": true,
+        "visible": false,
+        "backgroundColor": "#19191d"
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://api.fontshare.com; font-src 'self' https://fonts.gstatic.com https://cdn.fontshare.com data:; img-src 'self' data: blob: https://*.googleusercontent.com https://*.supabase.co; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.groq.com https://api.openai.com https://generativelanguage.googleapis.com https://api.anthropic.com https://openrouter.ai http://127.0.0.1:* http://localhost:*;"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "publisher": "Mayank Dev",
+    "shortDescription": "Calm desktop goal tracker, habits, and Kanban boards",
+    "longDescription": "Hactiq helps you plan daily goals, build recurring habit streaks, and organize projects with clean Kanban boards.",
+    "targets": "all",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "sidebarImage": "icons/nsis-sidebar.bmp",
+        "headerImage": "icons/nsis-header.bmp",
+        "installerIcon": "icons/icon.ico"
+      }
+    }
+  }
+}

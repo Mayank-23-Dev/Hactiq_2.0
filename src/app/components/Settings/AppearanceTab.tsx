@@ -1,80 +1,193 @@
-// src/app/components/settings/AppearanceTab.tsx
-import { useState } from "react";
+// src/app/components/Settings/AppearanceTab.tsx
+import { useState, useEffect } from "react";
 import { useApp } from "../../store";
-import { Label } from "@/app/components/ui/label";
 import { Switch } from "@/app/components/ui/switch";
-import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
-import { Sun, Moon, Monitor, Eye } from "lucide-react";
+import { Sun, Moon, Monitor } from "lucide-react";
 import { toast } from "sonner";
+import {
+  isTauriDesktop,
+  getAutostartEnabled,
+  setAutostartEnabled,
+  setMinimizeToTray,
+} from "../../../lib/desktop";
 
 export function AppearanceTab() {
   const { theme, setTheme } = useApp();
-  const [compact, setCompact] = useState(false);
+  const [compact, setCompact] = useState(
+    () => localStorage.getItem("hactiq_compact_mode") === "true"
+  );
+  const [launchSplash, setLaunchSplash] = useState(
+    () => localStorage.getItem("hactiq_launch_splash") !== "false"
+  );
+  const [closeToTray, setCloseToTray] = useState(
+    () => localStorage.getItem("hactiq_minimize_to_tray") !== "false"
+  );
+  const [autostart, setAutostart] = useState(false);
+
+  useEffect(() => {
+    if (isTauriDesktop()) {
+      getAutostartEnabled().then(setAutostart).catch(() => {});
+    }
+  }, []);
+
+  const cycleTheme = (next: "light" | "dark" | "system") => {
+    setTheme(next);
+    toast.success(`${next.charAt(0).toUpperCase() + next.slice(1)} theme applied`);
+  };
+
+  const handleToggleAutostart = async (checked: boolean) => {
+    if (!isTauriDesktop()) {
+      toast.error("Available in the desktop app only");
+      return;
+    }
+    try {
+      const actual = await setAutostartEnabled(checked);
+      setAutostart(actual);
+      toast.success(actual ? "Hactiq will launch on startup" : "Startup launch disabled");
+    } catch (err: any) {
+      toast.error(err?.message || "Could not update startup setting");
+    }
+  };
+
+  const handleToggleTray = async (checked: boolean) => {
+    setCloseToTray(checked);
+    await setMinimizeToTray(checked);
+    toast.success(
+      checked ? "Closing minimizes to system tray" : "Closing quits Hactiq"
+    );
+  };
 
   return (
-    <div className="bg-card border border-border rounded-xl p-4 sm:p-8 shadow-sm space-y-8 relative overflow-hidden">
-      <div className="flex flex-col gap-2 border-b border-border/40 pb-6">
-        <h2 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
-          <Eye className="text-primary w-6 h-6" /> Appearance Settings
-        </h2>
-        <p className="text-sm text-muted-foreground">
-          Customize the visual style and density of the workspace.
+    <div className="space-y-6">
+      <div>
+        <h1 className="font-display-heading text-[26px] leading-[1.2] text-foreground">
+          General
+        </h1>
+        <p className="text-[13px] text-muted-foreground mt-1">
+          Configure appearance, desktop behavior, and shortcuts.
         </p>
       </div>
 
-      <div className="space-y-6">
-        <div className="space-y-3">
-          <Label className="text-sm font-semibold text-foreground">Theme Mode</Label>
-          <ToggleGroup
-            type="single"
-            value={theme}
-            onValueChange={(val) => {
-              if (val) {
-                setTheme(val as "light" | "dark" | "system");
-                toast.success(`${val.charAt(0).toUpperCase() + val.slice(1)} theme applied`);
-              }
-            }}
-            className="flex w-full rounded-xl border border-border bg-input-background p-1.5 gap-2"
-          >
-            {([
-              { id: "light", label: "Light", icon: <Sun size={18} /> },
-              { id: "dark", label: "Dark", icon: <Moon size={18} /> },
-              { id: "system", label: "System", icon: <Monitor size={18} /> },
-            ] as const).map((t) => {
-              const isActive = theme === t.id;
+      <div className="divide-y divide-border border-t border-b border-border">
+        {/* Theme */}
+        <div className="py-4.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <p className="text-[14px] font-medium text-foreground">Theme</p>
+            <p className="text-[12px] text-muted-foreground mt-0.5">
+              Choose how Hactiq looks on your desktop.
+            </p>
+          </div>
+          <div className="inline-flex items-center p-0.5 rounded-[8px] border border-border bg-muted/60 shrink-0">
+            {(
+              [
+                { id: "light", label: "Light", icon: Sun },
+                { id: "dark", label: "Dark", icon: Moon },
+                { id: "system", label: "System", icon: Monitor },
+              ] as const
+            ).map((opt) => {
+              const Icon = opt.icon;
+              const active = theme === opt.id;
               return (
-                <ToggleGroupItem
-                  key={t.id}
-                  value={t.id}
-                  className={`flex-1 flex flex-col items-center gap-2 h-auto py-3 rounded-lg border transition-all cursor-pointer ${
-                    isActive
-                       ? "bg-primary text-primary-foreground border-primary shadow-sm font-semibold"
-                       : "bg-transparent text-muted-foreground hover:text-foreground border-transparent hover:bg-muted/40"
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => cycleTheme(opt.id)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[6px] text-[12px] font-medium transition-colors cursor-pointer ${
+                    active
+                      ? "bg-card text-foreground border border-border shadow-[0_1px_2px_rgba(0,0,0,0.04)]"
+                      : "text-muted-foreground hover:text-foreground border border-transparent"
                   }`}
                 >
-                  {t.icon}
-                  <span className="text-xs font-medium">{t.label}</span>
-                </ToggleGroupItem>
+                  <Icon size={13} />
+                  {opt.label}
+                </button>
               );
             })}
-          </ToggleGroup>
+          </div>
         </div>
 
-        <div className="flex items-center justify-between gap-4 p-5 border border-border rounded-xl bg-input-background">
-          <div className="space-y-1">
-            <Label className="text-sm font-semibold text-foreground">Compact View</Label>
-            <p className="text-xs text-muted-foreground">
-              Reduce card padding and spacing for more information density.
+        {/* Launch on startup */}
+        <div className="py-4.5 flex items-center justify-between gap-4">
+          <div>
+            <p className="text-[14px] font-medium text-foreground">Launch on startup</p>
+            <p className="text-[12px] text-muted-foreground mt-0.5">
+              Start Hactiq quietly in the system tray when you sign in.
+            </p>
+          </div>
+          <Switch checked={autostart} onCheckedChange={handleToggleAutostart} />
+        </div>
+
+        {/* Close to tray */}
+        <div className="py-4.5 flex items-center justify-between gap-4">
+          <div>
+            <p className="text-[14px] font-medium text-foreground">Keep running in tray</p>
+            <p className="text-[12px] text-muted-foreground mt-0.5">
+              Clicking close hides Hactiq so reminders keep working. Quit anytime from the tray icon.
+            </p>
+          </div>
+          <Switch checked={closeToTray} onCheckedChange={handleToggleTray} />
+        </div>
+
+        {/* Compact density */}
+        <div className="py-4.5 flex items-center justify-between gap-4">
+          <div>
+            <p className="text-[14px] font-medium text-foreground">Compact view</p>
+            <p className="text-[12px] text-muted-foreground mt-0.5">
+              Tighten card padding and spacing for higher density.
             </p>
           </div>
           <Switch
             checked={compact}
             onCheckedChange={(checked) => {
               setCompact(checked);
+              localStorage.setItem("hactiq_compact_mode", String(checked));
               toast.success(checked ? "Compact view enabled" : "Compact view disabled");
             }}
-            className="data-[state=checked]:bg-primary"
           />
+        </div>
+
+        {/* Startup splash */}
+        <div className="py-4.5 flex items-center justify-between gap-4">
+          <div>
+            <p className="text-[14px] font-medium text-foreground">Startup splash</p>
+            <p className="text-[12px] text-muted-foreground mt-0.5">
+              Show the &ldquo;Getting Hactiq ready&rdquo; card when launching the desktop app.
+            </p>
+          </div>
+          <Switch
+            checked={launchSplash}
+            onCheckedChange={(checked) => {
+              setLaunchSplash(checked);
+              localStorage.setItem("hactiq_launch_splash", String(checked));
+              toast.success(checked ? "Startup splash enabled" : "Startup splash disabled");
+            }}
+          />
+        </div>
+
+        {/* Quick add global shortcut */}
+        <div className="py-4.5 flex items-center justify-between gap-4">
+          <div>
+            <p className="text-[14px] font-medium text-foreground">Global quick add</p>
+            <p className="text-[12px] text-muted-foreground mt-0.5">
+              Capture a goal from anywhere on your desktop.
+            </p>
+          </div>
+          <kbd className="px-2.5 py-1 rounded-[6px] border border-border bg-muted text-[11px] font-mono text-foreground shrink-0">
+            Ctrl + Shift + H
+          </kbd>
+        </div>
+
+        {/* Publisher */}
+        <div className="py-4.5 flex items-center justify-between gap-4">
+          <div>
+            <p className="text-[14px] font-medium text-foreground">Version</p>
+            <p className="text-[12px] text-muted-foreground mt-0.5">
+              Published by Mayank Dev
+            </p>
+          </div>
+          <span className="text-[12px] font-mono text-muted-foreground shrink-0">
+            v1.0.0
+          </span>
         </div>
       </div>
     </div>

@@ -39,24 +39,25 @@ export function EditGoalDialog({ goal, open, onOpenChange }: EditGoalDialogProps
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[425px]">
-        <DialogHeader>
-          <DialogTitle>Edit Goal</DialogTitle>
+      <DialogContent className="sm:max-w-[420px] p-0 rounded-[12px] bg-card border border-border overflow-hidden">
+        <DialogHeader className="px-6 pt-5 pb-4 border-b border-border text-left">
+          <DialogTitle className="text-[16px] font-medium text-foreground">Edit goal</DialogTitle>
         </DialogHeader>
-        <div className="space-y-4 py-4">
-          <div className="space-y-2">
-            <label className="text-sm font-medium">Title</label>
+        <div className="px-6 py-4 space-y-3.5">
+          <div className="space-y-1.5">
+            <label className="text-[12px] font-medium text-foreground block">Title</label>
             <Input 
               value={title} 
               onChange={(e) => setTitle(e.target.value)} 
               placeholder="Goal title"
+              className="h-9 rounded-[8px] text-[13px] bg-background border-border"
             />
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Category</label>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <label className="text-[12px] font-medium text-foreground block">Category</label>
               <Select value={category} onValueChange={setCategory}>
-                <SelectTrigger>
+                <SelectTrigger className="h-9 rounded-[8px] text-[13px]">
                   <SelectValue placeholder="Category" />
                 </SelectTrigger>
                 <SelectContent>
@@ -66,10 +67,10 @@ export function EditGoalDialog({ goal, open, onOpenChange }: EditGoalDialogProps
                 </SelectContent>
               </Select>
             </div>
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Priority</label>
+            <div className="space-y-1.5">
+              <label className="text-[12px] font-medium text-foreground block">Priority</label>
               <Select value={priority} onValueChange={setPriority}>
-                <SelectTrigger>
+                <SelectTrigger className="h-9 rounded-[8px] text-[13px]">
                   <SelectValue placeholder="Priority" />
                 </SelectTrigger>
                 <SelectContent>
@@ -80,19 +81,32 @@ export function EditGoalDialog({ goal, open, onOpenChange }: EditGoalDialogProps
               </Select>
             </div>
           </div>
-          <div className="space-y-2">
-            <label className="text-sm font-medium">Notes</label>
+          <div className="space-y-1.5">
+            <label className="text-[12px] font-medium text-foreground block">Notes <span className="text-muted-foreground font-normal">(optional)</span></label>
             <Textarea 
               value={notes} 
               onChange={(e) => setNotes(e.target.value)} 
-              placeholder="Add some context..." 
+              placeholder="Add context..." 
               rows={3}
+              className="rounded-[8px] text-[13px] bg-background border-border resize-none"
             />
           </div>
         </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button onClick={handleSave}>Save Changes</Button>
+        <DialogFooter className="px-6 py-3.5 border-t border-border bg-muted/20 flex items-center justify-end gap-2">
+          <button
+            type="button"
+            onClick={() => onOpenChange(false)}
+            className="h-8 px-3.5 rounded-[8px] border border-border bg-card hover:bg-muted text-[12px] font-medium text-foreground transition-colors cursor-pointer"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={handleSave}
+            className="h-8 px-4 rounded-[8px] bg-foreground hover:opacity-90 text-background text-[12px] font-medium transition-opacity cursor-pointer"
+          >
+            Save changes
+          </button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

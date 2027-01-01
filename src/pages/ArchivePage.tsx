@@ -9,6 +9,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { EditGoalDialog } from "../app/components/goals/EditGoalDialog";
 import { PriorityBadge } from "../app/components/goals/Shared";
 import {
+  PageContainer,
+  PageHeader,
+  UnderlineTabs,
+  CleanEmptyState,
+} from "../components/desktop/PageShell";
+import {
   Table,
   TableBody,
   TableCell,
@@ -117,94 +123,101 @@ export default function ArchivePage() {
 
   return (
     <Layout title="Archive">
-      <div className="p-6 max-w-7xl mx-auto flex flex-col min-h-[calc(100vh-4rem)]">
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4 shrink-0">
-          <div>
-            <h1 className="text-3xl font-extrabold tracking-tight text-foreground">Archive</h1>
-            <p className="text-sm text-muted-foreground mt-1">
-              Search, filter, and review all goals stored in the database.
-            </p>
-          </div>
-          <button 
-            onClick={batchDelete}
-            disabled={selectedIds.length === 0}
-            className="bg-destructive/10 hover:bg-destructive/20 text-destructive font-bold py-2 px-4 rounded-lg transition text-sm disabled:opacity-50 cursor-pointer"
-          >
-            Delete Selected ({selectedIds.length})
-          </button>
-        </div>
+      <PageContainer>
+        <PageHeader
+          title="Archive"
+          badge={`${filteredGoals.length}`}
+          actions={
+            selectedIds.length > 0 ? (
+              <button
+                type="button"
+                onClick={batchDelete}
+                className="h-8 px-3 rounded-[8px] border border-destructive/30 bg-destructive/5 hover:bg-destructive/10 text-destructive text-[12px] font-medium transition-colors cursor-pointer"
+              >
+                Delete selected ({selectedIds.length})
+              </button>
+            ) : undefined
+          }
+        />
 
-        {/* Filters */}
-        <div className="bg-card/75 border border-border backdrop-blur-md p-4 rounded-2xl shadow-xl hover:border-primary/30 hover:shadow-[0_8px_30px_rgba(99,102,241,0.05)] transition-all duration-300 mb-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 shrink-0">
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={16} />
-            <input 
-              type="text" 
-              value={search}
-              onChange={(e) => { setSearch(e.target.value); setCurrentPage(1); }}
-              placeholder="Search goals..." 
-              className="w-full pl-10 pr-3 py-2 bg-transparent border border-input rounded-lg text-sm outline-none focus:ring-2 focus:ring-primary text-foreground"
-            />
-          </div>
-          <Select value={filterCategory} onValueChange={(v) => { setFilterCategory(v); setCurrentPage(1); }}>
-            <SelectTrigger className="w-full">
-              <SelectValue placeholder="All Categories" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Categories</SelectItem>
-              {customConfig.categories.map(c => (
-                <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Select value={filterPriority} onValueChange={(v) => { setFilterPriority(v); setCurrentPage(1); }}>
-            <SelectTrigger className="w-full">
-              <SelectValue placeholder="All Priorities" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Priorities</SelectItem>
-              {customConfig.priorities.map(p => (
-                <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Select value={filterStatus} onValueChange={(v) => { setFilterStatus(v); setCurrentPage(1); }}>
-            <SelectTrigger className="w-full">
-              <SelectValue placeholder="All Statuses" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Statuses (All Goals)</SelectItem>
-              <SelectItem value="completed">Completed</SelectItem>
-              <SelectItem value="archived">Archived</SelectItem>
-              <SelectItem value="pending">Pending</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
+        <UnderlineTabs
+          tabs={[
+            { id: "all", label: "All" },
+            { id: "completed", label: "Completed" },
+            { id: "pending", label: "Pending" },
+            { id: "archived", label: "Archived" },
+          ]}
+          active={((filterStatus || "all") as "all" | "completed" | "pending" | "archived")}
+          onChange={(next) => {
+            setFilterStatus(next === "all" ? "" : next);
+            setCurrentPage(1);
+          }}
+          rightSlot={
+            <div className="flex items-center gap-2">
+              <div className="relative">
+                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" size={13} />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => { setSearch(e.target.value); setCurrentPage(1); }}
+                  placeholder="Search..."
+                  className="h-8 pl-8 pr-2.5 w-40 sm:w-52 rounded-[8px] bg-card border border-border text-[12px] outline-none focus:border-[#2563eb] text-foreground"
+                />
+              </div>
+              <Select value={filterCategory} onValueChange={(v) => { setFilterCategory(v); setCurrentPage(1); }}>
+                <SelectTrigger className="h-8 text-[12px] w-[125px] rounded-[8px] border-border bg-card">
+                  <SelectValue placeholder="Category" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All categories</SelectItem>
+                  {customConfig.categories.map(c => (
+                    <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Select value={filterPriority} onValueChange={(v) => { setFilterPriority(v); setCurrentPage(1); }}>
+                <SelectTrigger className="h-8 text-[12px] w-[110px] rounded-[8px] border-border bg-card">
+                  <SelectValue placeholder="Priority" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All priorities</SelectItem>
+                  {customConfig.priorities.map(p => (
+                    <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          }
+        />
 
-        <div className="bg-card/75 border border-border backdrop-blur-md rounded-2xl shadow-2xl flex-1 flex flex-col overflow-hidden hover:border-primary/20 hover:shadow-[0_12px_40px_rgba(99,102,241,0.06)] transition-all duration-300">
+        <div className="bg-card border border-border rounded-[12px] overflow-hidden flex flex-col">
           <div className="overflow-x-auto flex-1">
             <Table>
-              <TableHeader className="bg-accent/30 sticky top-0 z-10">
-                <TableRow>
+              <TableHeader className="bg-muted/40 sticky top-0 z-10">
+                <TableRow className="hover:bg-transparent border-border">
                   <TableHead className="w-12">
                     <Checkbox 
                       checked={selectedIds.length === currentGoals.length && currentGoals.length > 0}
                       onCheckedChange={toggleSelectAll}
                     />
                   </TableHead>
-                  <TableHead>Date</TableHead>
-                  <TableHead>Goal</TableHead>
-                  <TableHead>Category</TableHead>
-                  <TableHead>Priority</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
+                  <TableHead className="text-[12px] font-medium text-muted-foreground">Date</TableHead>
+                  <TableHead className="text-[12px] font-medium text-muted-foreground">Goal</TableHead>
+                  <TableHead className="text-[12px] font-medium text-muted-foreground">Category</TableHead>
+                  <TableHead className="text-[12px] font-medium text-muted-foreground">Priority</TableHead>
+                  <TableHead className="text-[12px] font-medium text-muted-foreground">Status</TableHead>
+                  <TableHead className="text-right text-[12px] font-medium text-muted-foreground">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {currentGoals.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={7} className="h-32 text-center text-muted-foreground italic">
-                      No goals match your filters.
+                    <TableCell colSpan={7} className="p-0">
+                      <CleanEmptyState
+                        icon={<Search className="w-4 h-4" />}
+                        title="No goals found"
+                        description="Try switching tabs or adjusting your search filters."
+                      />
                     </TableCell>
                   </TableRow>
                 ) : (
@@ -280,7 +293,7 @@ export default function ArchivePage() {
             </div>
           </div>
         </div>
-      </div>
+      </PageContainer>
       
       <EditGoalDialog 
         goal={editingGoal} 

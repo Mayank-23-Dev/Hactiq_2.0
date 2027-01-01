@@ -3,9 +3,9 @@ import React, { createContext, useContext, useState, useCallback, useEffect, use
 import { useTheme } from "next-themes";
 import { useAuth } from "../contexts/AuthContext";
 import { format, subDays, subMonths, eachDayOfInterval, startOfMonth } from "date-fns";
-import { supabase } from "../lib/supabase";
-import { auth } from "../lib/firebase";
+import { supabase, getAuthUser } from "../lib/supabase";
 import { useRealtimeTable } from "../hooks/useRealtimeTable";
+import { enqueueOfflineOp, flushOfflineQueue } from "../lib/offlineQueue";
 import { toast } from "sonner";
 
 export const getLocalDateString = (date = new Date()) => {
@@ -788,13 +788,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   );
 
-  // Goal Templates are split into templates and nested template items
+  // Goal Templates are strictly scoped to the signed-in user (never leak other users' shared templates)
   const { data: rawTemplates, setData: setRawTemplates, isLoading: isLoadingTemplates } = useRealtimeTable<any>(
     "goal_templates",
     uid,
     {
-      filterField: null,
-      shouldAcceptRow: () => true,
+      filterField: "user_id",
+      shouldAcceptRow: (row: any) => !uid || row.user_id === uid,
       guestData: safeParse("gt_templates", initialTemplates),
       mapRow: (t: any) => ({
         id: t.id,
@@ -814,6 +814,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     {
       filterField: null,
       shouldAcceptRow: () => true,
+      customFetch: async (userId: string) => {
+        const { data: owned } = await supabase
+          .from("goal_templates")
+          .select("id")
+          .eq("user_id", userId);
+        const ownedIds = (owned || []).map((t: any) => t.id);
+        if (ownedIds.length === 0) return [];
+        const { data } = await supabase
+          .from("goal_template_items")
+          .select("*")
+          .in("template_id", ownedIds);
+        return data || [];
+      },
       guestData: [],
       mapRow: (item: any) => ({
         id: item.id,
@@ -852,22 +865,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
 
     setTemplates((prev) => {
-      // 1. Retrieve all locally known goals from localStorage cache
-      const cachedTemplates: GoalTemplate[] = safeParse("gt_templates", initialTemplates);
+      // 1. Retrieve locally cached templates belonging strictly to this user
+      const cachedTemplates: GoalTemplate[] = safeParse("gt_templates", []);
 
       // 2. Build map of all goals known locally (cached + in-memory prev)
       const goalMap = new Map<string, GoalTemplate>();
 
-      // Seed with cached templates from localStorage first (excluding deleted)
+      // Seed with cached templates belonging strictly to this user (never leak guest defaults or other users' rows)
       (Array.isArray(cachedTemplates) ? cachedTemplates : []).forEach(t => {
-        if (t && t.id && !deletedIds.has(t.id)) {
+        if (t && t.id && !deletedIds.has(t.id) && (!uid || t.user_id === uid)) {
           goalMap.set(t.id, t);
         }
       });
 
       // Overlay in-memory prev (which may have unpersisted or just-added templates)
       (Array.isArray(prev) ? prev : []).forEach(t => {
-        if (t && t.id && !deletedIds.has(t.id)) {
+        if (t && t.id && !deletedIds.has(t.id) && (!uid || t.user_id === uid)) {
           goalMap.set(t.id, t);
         }
       });
@@ -1030,7 +1043,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     autoReflection: true,
     aiInsights: true,
     smartTemplates: true,
-    voiceEntry: true,
+    voiceEntry: false,
     goalDecomposition: true,
     predictiveAlert: true
   }));
@@ -1048,7 +1061,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           autoReflection: true,
           aiInsights: true,
           smartTemplates: true,
-          voiceEntry: true,
+          voiceEntry: false,
           goalDecomposition: true,
           predictiveAlert: true
         }));
@@ -1071,7 +1084,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [userPreferencesList, isAuthenticated]);
 
   // Derived overall loading state
-  const isLoadingData =
+  const [loadingTimedOut, setLoadingTimedOut] = useState(false);
+
+  const rawIsLoadingData =
     isAuthenticated && (
       isLoadingBoards ||
       isLoadingColumns ||
@@ -1084,6 +1099,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       isLoadingPrefs ||
       isLoadingChecklists
     );
+
+  useEffect(() => {
+    if (!rawIsLoadingData) {
+      setLoadingTimedOut(false);
+      return;
+    }
+    const timer = setTimeout(() => {
+      setLoadingTimedOut(true);
+    }, 4000);
+    return () => clearTimeout(timer);
+  }, [rawIsLoadingData]);
+
+  const isLoadingData = rawIsLoadingData && !loadingTimedOut;
 
   // Local storage synchronization for instant loading cache
   useEffect(() => {
@@ -1114,7 +1142,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const theme = (nextTheme || "system") as "light" | "dark" | "system";
   const setTheme = useCallback((t: "light" | "dark" | "system") => {
     setNextTheme(t);
-    const userId = auth.currentUser?.uid;
+    const userId = getAuthUser()?.uid;
     if (userId && isAuthenticated) {
       supabase.from("user_preferences").upsert({
         id: userId,
@@ -1128,7 +1156,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const toggleAiFeature = useCallback((featureKey: string, enabled: boolean) => {
     setAiFeaturesConfig(prev => {
       const updated = { ...prev, [featureKey]: enabled };
-      const userId = auth.currentUser?.uid;
+      const userId = getAuthUser()?.uid;
       if (userId && isAuthenticated) {
         supabase.from("user_preferences").upsert({
           id: userId,
@@ -1144,7 +1172,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const updateCustomConfig = useCallback((updates: Partial<CustomConfig>) => {
     setCustomConfig(prev => {
       const updated = { ...prev, ...updates };
-      const userId = auth.currentUser?.uid;
+      const userId = getAuthUser()?.uid;
       if (userId && isAuthenticated) {
         supabase.from("user_preferences").upsert({
           id: userId,
@@ -1164,12 +1192,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const createBoard = useCallback((name: string, description: string, color: string) => {
     if (guardFriendView()) return { board: {} as any, columns: [] };
-    const userId = auth.currentUser?.uid;
+    const userId = getAuthUser()?.uid;
     const id = `b${Date.now()}`;
     const lastMod = getLocalDateString();
     const inviteCode = `inv_${Math.random().toString(36).substring(2, 12)}`;
-    const ownerName = userProfile?.name || auth.currentUser?.displayName || "You";
-    const ownerEmail = userProfile?.email || auth.currentUser?.email || "";
+    const ownerName = userProfile?.name || getAuthUser()?.displayName || "You";
+    const ownerEmail = userProfile?.email || getAuthUser()?.email || "";
     const ownerAvatar = userProfile?.avatar || (ownerName ? ownerName.slice(0, 2).toUpperCase() : "ME");
 
     const publicShareCode = `view_${Math.random().toString(36).substring(2, 10)}`;
@@ -1257,7 +1285,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setColumns(prev => prev.filter(c => c.boardId !== id));
     setTasks(prev => prev.filter(t => t.boardId !== id));
 
-    const userId = auth.currentUser?.uid;
+    const userId = getAuthUser()?.uid;
     if (userId && isAuthenticated) {
       supabase.from("boards")
         .delete()
@@ -1272,7 +1300,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const updateBoard = useCallback((id: string, updates: Partial<Board>) => {
     if (guardFriendView()) return;
     setBoards(prev => prev.map(b => b.id === id ? { ...b, ...updates, lastModified: getLocalDateString() } : b));
-    const userId = auth.currentUser?.uid;
+    const userId = getAuthUser()?.uid;
     if (userId && isAuthenticated) {
       supabase.from("boards")
         .update({
@@ -1310,7 +1338,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     setTasks(prev => [...prev, newTask]);
 
-    const userId = auth.currentUser?.uid;
+    const userId = getAuthUser()?.uid;
     if (userId && isAuthenticated) {
       supabase.from("tasks").insert({
         id,
@@ -1403,7 +1431,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const id = `c${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
     const newCol = { id, title, boardId };
     setColumns(prev => [...prev, newCol]);
-    const userId = auth.currentUser?.uid;
+    const userId = getAuthUser()?.uid;
     if (userId && isAuthenticated) {
       supabase.from("columns").insert({
         id,
@@ -1444,9 +1472,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [isAuthenticated, guardFriendView]);
 
   // Goal Tracker Methods
+  // Offline-first queue: flush pending writes automatically when back online
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const runFlush = async () => {
+      const count = await flushOfflineQueue();
+      if (count > 0) {
+        toast.success(`Synced ${count} offline ${count === 1 ? "change" : "changes"}`);
+      }
+    };
+    runFlush();
+    window.addEventListener("online", runFlush);
+    return () => window.removeEventListener("online", runFlush);
+  }, [isAuthenticated]);
+
   const addGoal = useCallback((goal: Omit<Goal, "id">) => {
     if (guardFriendView()) return;
-    const userId = auth.currentUser?.uid;
+    const userId = getAuthUser()?.uid;
     const newId = `g${Date.now()}_${Math.random().toString(36).substr(2,9)}`;
     const newGoal: Goal = { 
       id: newId, 
@@ -1457,7 +1499,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setGoals(prev => [newGoal, ...prev]);
 
     if (userId && isAuthenticated) {
-      supabase.from("goals").insert({
+      const payload = {
         id: newId,
         user_id: userId,
         title: goal.title,
@@ -1473,8 +1515,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         current_value: goal.currentValue ?? goal.startValue ?? null,
         unit: goal.unit || "",
         precision: goal.precision ?? 1
-      }).then(({ error }) => {
-        if (error) console.error("Error saving goal in database:", error);
+      };
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        enqueueOfflineOp({ table: "goals", action: "insert", payload });
+        return;
+      }
+      supabase.from("goals").insert(payload).then(({ error }) => {
+        if (error) {
+          console.error("Error saving goal in database:", error);
+          enqueueOfflineOp({ table: "goals", action: "insert", payload });
+        }
       });
     }
   }, [isAuthenticated, guardFriendView]);
@@ -1484,7 +1534,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setGoals(prev => prev.map(g => {
       if (g.id === id) {
         if (isAuthenticated) {
-          supabase.from("goals").update({
+          const payload = {
             title: updates.title,
             category: updates.category,
             priority: updates.priority,
@@ -1498,9 +1548,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             current_value: updates.currentValue !== undefined ? updates.currentValue : g.currentValue,
             unit: updates.unit !== undefined ? updates.unit : g.unit,
             precision: updates.precision !== undefined ? updates.precision : g.precision
-          }).eq("id", id).then(({ error }) => {
-            if (error) console.error("Error updating goal in database:", error);
-          });
+          };
+          if (typeof navigator !== "undefined" && !navigator.onLine) {
+            enqueueOfflineOp({ table: "goals", action: "update", payload, match: { id } });
+          } else {
+            supabase.from("goals").update(payload).eq("id", id).then(({ error }) => {
+              if (error) {
+                console.error("Error updating goal in database:", error);
+                enqueueOfflineOp({ table: "goals", action: "update", payload, match: { id } });
+              }
+            });
+          }
         }
 
         return { ...g, ...updates };
@@ -1523,17 +1581,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       };
 
       if (isAuthenticated) {
-        supabase
-          .from("goals")
-          .update({
-            current_value: currentValue,
-            completed: updates.completed,
-            status: updates.status
-          })
-          .eq("id", id)
-          .then(({ error }) => {
-            if (error) console.error("Error updating goal progress in database:", error);
-          });
+        const payload = {
+          current_value: currentValue,
+          completed: updates.completed,
+          status: updates.status
+        };
+        if (typeof navigator !== "undefined" && !navigator.onLine) {
+          enqueueOfflineOp({ table: "goals", action: "update", payload, match: { id } });
+        } else {
+          supabase
+            .from("goals")
+            .update(payload)
+            .eq("id", id)
+            .then(({ error }) => {
+              if (error) {
+                console.error("Error updating goal progress in database:", error);
+                enqueueOfflineOp({ table: "goals", action: "update", payload, match: { id } });
+              }
+            });
+        }
       }
 
       return { ...g, ...updates };
@@ -1546,9 +1612,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const g = prev.find(x => x.id === id);
       if (g) {
         if (isAuthenticated) {
-          supabase.from("goals").delete().eq("id", id).then(({ error }) => {
-            if (error) console.error("Error deleting goal from database:", error);
-          });
+          if (typeof navigator !== "undefined" && !navigator.onLine) {
+            enqueueOfflineOp({ table: "goals", action: "delete", match: { id } });
+          } else {
+            supabase.from("goals").delete().eq("id", id).then(({ error }) => {
+              if (error) {
+                console.error("Error deleting goal from database:", error);
+                enqueueOfflineOp({ table: "goals", action: "delete", match: { id } });
+              }
+            });
+          }
         }
       }
       return prev.filter(x => x.id !== id);
@@ -1562,12 +1635,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const nextCompleted = !g.completed;
 
         if (isAuthenticated) {
-          supabase.from("goals").update({
+          const payload = {
             completed: nextCompleted,
             status: nextCompleted ? "done" : "todo"
-          }).eq("id", id).then(({ error }) => {
-            if (error) console.error("Error toggling database goal completed:", error);
-          });
+          };
+          if (typeof navigator !== "undefined" && !navigator.onLine) {
+            enqueueOfflineOp({ table: "goals", action: "update", payload, match: { id } });
+          } else {
+            supabase.from("goals").update(payload).eq("id", id).then(({ error }) => {
+              if (error) {
+                console.error("Error toggling database goal completed:", error);
+                enqueueOfflineOp({ table: "goals", action: "update", payload, match: { id } });
+              }
+            });
+          }
         }
 
         return { ...g, completed: nextCompleted, status: nextCompleted ? "done" : "todo" };
@@ -1578,7 +1659,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const carryForwardGoal = useCallback((id: string) => {
     if (guardFriendView()) return;
-    const userId = auth.currentUser?.uid;
+    const userId = getAuthUser()?.uid;
     setGoals(prev => {
       const goal = prev.find(g => g.id === id);
       if (goal) {
@@ -1631,7 +1712,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }[],
     dueDate?: string
   ) => {
-    const userId = uid || auth.currentUser?.uid;
+    const userId = uid || getAuthUser()?.uid;
     const templateId = `gt${Date.now()}`;
     const shareCode = `tpl_${Math.random().toString(36).substring(2, 10)}`;
     const newItems: GoalTemplateItem[] = items.map((item, index) => ({
@@ -1768,7 +1849,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }[],
     dueDate?: string
   ) => {
-    const userId = uid || auth.currentUser?.uid;
+    const userId = uid || getAuthUser()?.uid;
     const newItems: GoalTemplateItem[] = items.map((item, index) => ({
       id: (item as any).id || `gti${Date.now()}-${index}`,
       template_id: id,
@@ -1998,7 +2079,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const inviteMemberToBoard = useCallback(async (boardId: string, email: string, role: 'editor' | 'viewer' = 'editor') => {
-    const currentUserId = auth.currentUser?.uid;
+    const currentUserId = getAuthUser()?.uid;
     const cleanEmail = email.trim().toLowerCase();
     if (!cleanEmail) return;
 
@@ -2067,8 +2148,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [isAuthenticated]);
 
   const joinBoardByInviteCode = useCallback(async (inviteCode: string) => {
-    const currentUserId = auth.currentUser?.uid;
-    const currentUserEmail = auth.currentUser?.email;
+    const currentUserId = getAuthUser()?.uid;
+    const currentUserEmail = getAuthUser()?.email;
 
     if (!currentUserId) {
       return { success: false, error: "Please log in to join this board" };
@@ -2130,7 +2211,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const getBoardRole = useCallback((boardId: string): 'owner' | 'editor' | 'viewer' => {
-    const currentUserId = auth.currentUser?.uid;
+    const currentUserId = getAuthUser()?.uid;
     if (!currentUserId) return 'owner'; // In guest mode, full access
 
     const board = boards.find(b => b.id === boardId);
@@ -2300,8 +2381,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
 
   const refreshDashboardShares = useCallback(async () => {
-    const currentUid = uid || auth.currentUser?.uid || localStorage.getItem("hactiq_auth_uid");
-    const currentEmail = (userProfile?.email || auth.currentUser?.email || localStorage.getItem("hactiq_auth_email") || "").toLowerCase().trim();
+    const currentUid = uid || getAuthUser()?.uid || localStorage.getItem("hactiq_auth_uid");
+    const currentEmail = (userProfile?.email || getAuthUser()?.email || localStorage.getItem("hactiq_auth_email") || "").toLowerCase().trim();
 
     // 1. Fetch shares created by me (who can view my dashboard)
     if (currentUid && (isAuthenticated || !!localStorage.getItem("hactiq_auth_uid"))) {
@@ -2413,9 +2494,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const shareDashboardWithEmail = useCallback(async (email: string): Promise<{ success: boolean; message: string }> => {
     const trimmedEmail = email.trim().toLowerCase();
-    const currentEmail = (userProfile?.email || auth.currentUser?.email || localStorage.getItem("hactiq_auth_email") || "").toLowerCase().trim();
-    const currentUid = uid || auth.currentUser?.uid || localStorage.getItem("hactiq_auth_uid");
-    const currentName = userProfile?.name || auth.currentUser?.displayName || "Hactiq User";
+    const currentEmail = (userProfile?.email || getAuthUser()?.email || localStorage.getItem("hactiq_auth_email") || "").toLowerCase().trim();
+    const currentUid = uid || getAuthUser()?.uid || localStorage.getItem("hactiq_auth_uid");
+    const currentName = userProfile?.name || getAuthUser()?.displayName || "Hactiq User";
     const currentAvatar = userProfile?.avatar || (currentName ? currentName.substring(0, 2).toUpperCase() : "U");
 
     if (!trimmedEmail) {
@@ -2854,7 +2935,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // Restore friend dashboard view on reload if user was actively viewing one
   useEffect(() => {
     const saved = safeParse<DashboardShare | null>("gt_viewing_friend_dashboard", null);
-    if (saved && (uid || auth.currentUser?.uid || localStorage.getItem("hactiq_auth_uid"))) {
+    if (saved && (uid || getAuthUser()?.uid || localStorage.getItem("hactiq_auth_uid"))) {
       switchToFriendDashboard(saved);
     }
   }, [uid, switchToFriendDashboard]);
@@ -2973,7 +3054,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const addTaskComment = useCallback(async (taskId: string, commentText: string): Promise<TaskComment | null> => {
-    const currentUserId = auth.currentUser?.uid;
+    const currentUserId = getAuthUser()?.uid;
     if (!currentUserId || !commentText.trim()) return null;
 
     const newCommentTemp: TaskComment = {
@@ -2982,7 +3063,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       userId: currentUserId,
       commentText: commentText.trim(),
       createdAt: new Date().toISOString(),
-      userName: userProfile?.name || auth.currentUser?.displayName || "You",
+      userName: userProfile?.name || getAuthUser()?.displayName || "You",
       userAvatar: userProfile?.avatar || "U",
       userAvatarUrl: userProfile?.avatarUrl || ""
     };
@@ -3044,6 +3125,37 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (existing && existing.items && existing.items.length > 0) return existing;
 
     try {
+      // Primary path: SECURITY DEFINER RPC (works even with strict owner-only RLS)
+      const { data: rpcData, error: rpcError } = await supabase.rpc("get_shared_template", {
+        share_code_param: shareCodeOrId
+      });
+
+      if (!rpcError && rpcData) {
+        const items: GoalTemplateItem[] = (Array.isArray(rpcData.items) ? rpcData.items : []).map((item: any) => ({
+          id: item.id,
+          template_id: item.template_id ?? rpcData.id,
+          title: item.title,
+          category: item.category || "Other",
+          priority: item.priority || "medium",
+          notes: item.notes || "",
+          startValue: item.start_value != null ? Number(item.start_value) : (item.startValue != null ? Number(item.startValue) : undefined),
+          targetValue: item.target_value != null ? Number(item.target_value) : (item.targetValue != null ? Number(item.targetValue) : undefined),
+          currentValue: item.current_value != null ? Number(item.current_value) : (item.currentValue != null ? Number(item.currentValue) : undefined),
+          unit: item.unit || undefined,
+          precision: item.precision != null ? Number(item.precision) : undefined
+        }));
+
+        return {
+          id: rpcData.id,
+          name: rpcData.name,
+          description: rpcData.description || "",
+          dueDate: rpcData.due_date || "",
+          shareCode: rpcData.share_code || "",
+          items
+        };
+      }
+
+      // Fallback for owner viewing their own template before RPC is deployed
       let query = supabase.from("goal_templates").select("id, name, description, due_date, share_code, user_id, items");
       if (shareCodeOrId.startsWith("tpl_")) {
         query = query.eq("share_code", shareCodeOrId);
@@ -3094,7 +3206,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [templates]);
 
   const importSharedTemplate = useCallback(async (template: GoalTemplate) => {
-    const userId = uid || auth.currentUser?.uid;
+    const userId = uid || getAuthUser()?.uid;
     const newId = `gt_${Date.now()}`;
     const newItems: GoalTemplateItem[] = (template.items || []).map((item, index) => ({
       id: `gti${Date.now()}-${index}`,
@@ -3170,7 +3282,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [uid, isAuthenticated, setRawTemplates]);
 
   const setDayMetadata = useCallback((date: string, metadata: Partial<DayMetadata>) => {
-    const userId = auth.currentUser?.uid;
+    const userId = getAuthUser()?.uid;
     setDailyMetadata(prev => {
       const existing = prev[date] || {};
       const updatedValue = { ...existing, ...metadata };
@@ -3262,7 +3374,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const addChecklist = useCallback((checklist: Omit<Checklist, "id" | "createdAt">) => {
     if (guardFriendView()) return;
-    const userId = auth.currentUser?.uid;
+    const userId = getAuthUser()?.uid;
     const newId = `ch_${Date.now()}_${Math.random().toString(36).substr(2,9)}`;
     const newChecklist: Checklist = {
       ...checklist,
@@ -3326,7 +3438,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const addStreakGoal = useCallback((streakGoal: Omit<StreakGoal, "id" | "createdAt">) => {
     if (guardFriendView()) return;
-    const userId = auth.currentUser?.uid;
+    const userId = getAuthUser()?.uid;
     const newId = `sg${Date.now()}`;
     const newStreak: StreakGoal = {
       ...streakGoal,
@@ -3499,7 +3611,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (newlyGenerated.length === 0 && cleanedPrevGoals.length === prevGoals.length) return prevGoals;
 
       // Optimistic background save of all newly generated goals to Supabase in chunks of 100
-      const userId = auth.currentUser?.uid;
+      const userId = getAuthUser()?.uid;
       if (userId && isAuthenticated && newlyGenerated.length > 0) {
         const rows = newlyGenerated.map(g => ({
           id: g.id,
@@ -3656,7 +3768,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const setGroqApiKey = useCallback((key: string) => {
     setGroqApiKeyInternal(key);
-    const userId = auth.currentUser?.uid;
+    const userId = getAuthUser()?.uid;
     if (userId && isAuthenticated) {
       supabase.from("user_preferences").upsert({
         id: userId,

@@ -75,6 +75,7 @@ CREATE TABLE columns (
     id TEXT PRIMARY KEY,
     board_id TEXT NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
     title TEXT NOT NULL,
+    "order" INTEGER NOT NULL DEFAULT 0,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW() NOT NULL
 );
 
@@ -374,9 +375,9 @@ CREATE POLICY "Users can manage their own goals" ON goals
 CREATE POLICY "Users can manage their own streak goals" ON streak_goals
     FOR ALL USING (user_id = get_current_user_id()) WITH CHECK (user_id = get_current_user_id());
 
--- goal_templates policies
+-- goal_templates policies (STRICT user isolation — shared links use get_shared_template RPC)
 CREATE POLICY "Users can manage their own templates or view shared" ON goal_templates
-    FOR SELECT USING (user_id = get_current_user_id() OR (share_code IS NOT NULL AND share_code != ''));
+    FOR SELECT USING (user_id = get_current_user_id());
 
 CREATE POLICY "Users can insert their own templates" ON goal_templates
     FOR INSERT WITH CHECK (user_id = get_current_user_id());
@@ -393,7 +394,7 @@ CREATE POLICY "Users can view template items of accessible templates" ON goal_te
         EXISTS (
             SELECT 1 FROM goal_templates
             WHERE goal_templates.id = goal_template_items.template_id
-              AND (goal_templates.user_id = get_current_user_id() OR (goal_templates.share_code IS NOT NULL AND goal_templates.share_code != ''))
+              AND goal_templates.user_id = get_current_user_id()
         )
     );
 

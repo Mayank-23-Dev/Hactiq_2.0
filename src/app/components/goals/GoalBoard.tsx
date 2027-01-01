@@ -57,6 +57,15 @@ import {
 } from "@/app/components/ui/dropdown-menu";
 import { toast } from "sonner";
 
+// Display helper so legacy stage names ("todo", "Inprogress") look crisp without changing IDs
+const formatStageLabel = (name: string) => {
+  const key = (name || "").replace(/[\s_-]+/g, "").toLowerCase();
+  if (key === "todo") return "To Do";
+  if (key === "inprogress" || key === "doing") return "In Progress";
+  if (key === "done" || key === "completed") return "Done";
+  return name;
+};
+
 // Helpers for card details
 const getChecklistProgress = (notes: string) => {
   if (!notes) return null;
@@ -315,38 +324,43 @@ export function GoalBoard() {
   const activeGoal = activeId ? goals.find(g => g.id === activeId) : null;
 
   return (
-    <Layout title="Kanban Board">
-      <div className="p-4 sm:p-6 w-full max-w-full lg:px-8 xl:max-w-[1600px] mx-auto h-[calc(100vh-4rem)] flex flex-col">
+    <Layout title="Goal Board">
+      <div className={cn(
+        "px-5 sm:px-8 py-8 w-full mx-auto flex flex-col gap-5",
+        boardLayout === "focused" ? "max-w-[820px]" : "max-w-[1360px]"
+      )}>
         {/* Header and Integrated Date Selector */}
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-5 shrink-0">
+        <div className="flex flex-wrap justify-between items-center mb-5 gap-3 shrink-0">
           <div>
-            <h1 className="text-3xl font-extrabold tracking-tight text-foreground">Kanban Board</h1>
-            <p className="text-sm text-muted-foreground mt-0.5 font-medium">Spacious board dashboard matching Hactiq aesthetic.</p>
+            <h1 className="font-display-heading text-[28px] leading-[1.15] text-foreground">Goal Board</h1>
+            <p className="text-[13px] text-muted-foreground mt-1">Move daily goals across stages to stay focused.</p>
           </div>
           
-          {/* Enhanced date navigation control */}
-          <div className="flex items-center gap-2">
-            <div className="flex items-center border border-border/80 rounded-xl overflow-hidden bg-card shadow-xs">
+          {/* Date navigation & layout switcher */}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex items-center h-8 border border-border rounded-[8px] overflow-hidden bg-card">
               <button 
+                type="button"
                 onClick={handlePrevDay}
                 disabled={isAtMinDay}
                 className={cn(
-                  "p-2.5 text-muted-foreground transition border-r border-border/80",
+                  "h-full px-2.5 text-muted-foreground transition border-r border-border",
                   isAtMinDay ? "opacity-30 cursor-not-allowed" : "hover:text-foreground hover:bg-muted cursor-pointer"
                 )}
                 title={isAtMinDay ? "13-month data retention limit reached" : "Previous Day"}
               >
-                <ChevronLeft size={16} />
+                <ChevronLeft size={14} strokeWidth={1.6} />
               </button>
               
               <Popover>
                 <PopoverTrigger asChild>
                   <button
-                    className="flex items-center gap-2.5 px-4.5 py-2.5 text-sm font-bold text-foreground/90 hover:text-foreground hover:bg-muted transition cursor-pointer bg-transparent"
+                    type="button"
+                    className="flex items-center gap-2 px-3.5 h-full text-[12px] font-mono font-medium text-foreground hover:bg-muted transition cursor-pointer bg-transparent"
                   >
-                    <CalendarIcon className="size-4 text-muted-foreground" />
-                    <span className="hidden sm:inline">{format(selectedDate, "eeee, MMM d, yyyy")}</span>
-                    <span className="inline sm:hidden">{format(selectedDate, "MMM d, yyyy")}</span>
+                    <CalendarIcon className="size-3.5 text-muted-foreground" strokeWidth={1.6} />
+                    <span className="hidden sm:inline">{format(selectedDate, "EEE, MMM d, yyyy")}</span>
+                    <span className="inline sm:hidden">{format(selectedDate, "MMM d")}</span>
                   </button>
                 </PopoverTrigger>
                 <PopoverContent className="w-auto p-0" align="end">
@@ -361,53 +375,39 @@ export function GoalBoard() {
               </Popover>
 
               <button 
+                type="button"
                 onClick={handleNextDay}
-                className="p-2.5 text-muted-foreground hover:text-foreground hover:bg-muted transition cursor-pointer border-l border-border/80"
+                className="h-full px-2.5 text-muted-foreground hover:text-foreground hover:bg-muted transition cursor-pointer border-l border-border"
                 title="Next Day"
               >
-                <ChevronRight size={16} />
+                <ChevronRight size={14} strokeWidth={1.6} />
               </button>
             </div>
 
             <button 
+              type="button"
               onClick={handleGoToToday}
-              className="px-3.5 py-2.5 bg-secondary text-secondary-foreground text-sm font-bold rounded-xl border border-border/80 hover:bg-secondary/80 hover:text-foreground transition active:scale-95 cursor-pointer shadow-xs mr-2"
+              className="h-8 px-3 bg-card text-foreground text-[12px] font-medium rounded-[8px] border border-border hover:bg-muted transition cursor-pointer"
             >
               Today
             </button>
 
             {/* Board Layout Mode Selector */}
-            <div className="hidden md:flex items-center border border-border/80 rounded-xl overflow-hidden bg-card shadow-xs">
-              <button
-                onClick={() => setBoardLayout("spacious")}
-                className={cn(
-                  "px-3 py-2.5 text-xs font-bold transition cursor-pointer border-r border-border/80",
-                  boardLayout === "spacious" ? "bg-secondary text-foreground font-extrabold" : "text-muted-foreground hover:text-foreground"
-                )}
-                title="Spacious Layout"
-              >
-                Spacious
-              </button>
-              <button
-                onClick={() => setBoardLayout("compact")}
-                className={cn(
-                  "px-3 py-2.5 text-xs font-bold transition cursor-pointer border-r border-border/80",
-                  boardLayout === "compact" ? "bg-secondary text-foreground font-extrabold" : "text-muted-foreground hover:text-foreground"
-                )}
-                title="Compact Layout"
-              >
-                Compact
-              </button>
-              <button
-                onClick={() => setBoardLayout("focused")}
-                className={cn(
-                  "px-3 py-2.5 text-xs font-bold transition cursor-pointer",
-                  boardLayout === "focused" ? "bg-secondary text-foreground font-extrabold" : "text-muted-foreground hover:text-foreground"
-                )}
-                title="Focused Layout"
-              >
-                Focused
-              </button>
+            <div className="hidden md:inline-flex items-center h-8 border border-border rounded-[8px] overflow-hidden bg-card">
+              {(["spacious", "compact", "focused"] as const).map((mode, i) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => setBoardLayout(mode)}
+                  className={cn(
+                    "h-full px-3 text-[12px] font-medium transition cursor-pointer capitalize",
+                    i < 2 && "border-r border-border",
+                    boardLayout === mode ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  {mode}
+                </button>
+              ))}
             </div>
           </div>
         </div>
@@ -499,9 +499,9 @@ export function GoalBoard() {
             onDragEnd={handleDragEnd}
             onDragCancel={handleDragCancel}
           >
-            {/* Mobile Tab Switcher */}
+            {/* Clean Underline Stage Tabs (Focused & Mobile) */}
             <div className={cn(
-              "bg-muted/40 p-1.5 rounded-2xl border border-border/60 mb-5 w-full shrink-0 shadow-xs backdrop-blur-xs select-none",
+              "items-center gap-5 border-b border-border overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden shrink-0",
               boardLayout === "focused" ? "flex" : "flex md:hidden"
             )}>
               {sortedStages.map(stage => {
@@ -515,23 +515,19 @@ export function GoalBoard() {
                 return (
                   <button
                     key={stage.id}
+                    type="button"
                     onClick={() => setActiveMobileColumn(stage.id)}
                     className={cn(
-                      "flex-1 py-2.5 text-[11px] font-bold rounded-xl transition-all cursor-pointer text-center relative border border-transparent",
-                      isActive 
-                        ? "bg-card text-foreground shadow-sm border-border/40 font-black" 
-                        : "text-muted-foreground hover:text-foreground"
+                      "pb-2.5 text-[13px] font-medium border-b-2 -mb-px whitespace-nowrap transition-colors flex items-center gap-1.5 cursor-pointer",
+                      isActive
+                        ? "border-foreground text-foreground"
+                        : "border-transparent text-muted-foreground hover:text-foreground"
                     )}
                   >
-                    <div className="flex items-center justify-center gap-1.5">
-                      <span className="truncate">{stage.name}</span>
-                      <span className={cn(
-                        "text-[9px] px-2 py-0.5 rounded-full font-extrabold",
-                        isActive ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"
-                      )}>
-                        {count}
-                      </span>
-                    </div>
+                    <span>{formatStageLabel(stage.name)}</span>
+                    <span className="text-[11px] font-mono text-muted-foreground tabular-nums">
+                      {count}
+                    </span>
                   </button>
                 );
               })}
@@ -540,7 +536,7 @@ export function GoalBoard() {
             <div 
               ref={scrollContainerRef}
               className={cn(
-                "flex-1 flex gap-5 pb-4 pt-2 -mx-4 px-4 sm:-mx-6 sm:px-6 md:mx-0 md:px-0 select-none",
+                "flex gap-4 pb-6 select-none",
                 boardLayout === "spacious" ? "overflow-x-auto md:snap-x md:snap-mandatory scroll-smooth" : "overflow-x-hidden"
               )}
             >
@@ -714,6 +710,7 @@ function BoardColumn({
   const [isQuickCreating, setIsQuickCreating] = useState(false);
   const [newTitle, setNewTitle] = useState("");
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const displayTitle = formatStageLabel(title);
 
   const goalIds = useMemo(() => goals.map(g => g.id), [goals]);
 
@@ -745,64 +742,84 @@ function BoardColumn({
 
   const dotColor = 
     status.toLowerCase().includes("todo") || status.toLowerCase().includes("backlog")
-      ? "bg-slate-400"
+      ? "bg-muted-foreground/60"
       : status.toLowerCase().includes("progress") || status.toLowerCase().includes("doing")
-        ? "bg-indigo-500 shadow-[0_0_8px_rgba(99,102,241,0.6)]"
+        ? "bg-[#2563eb]"
         : status.toLowerCase().includes("done") || status.toLowerCase().includes("completed")
-          ? "bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.6)] animate-pulse"
-          : "bg-primary";
+          ? "bg-[#16a34a]"
+          : "bg-foreground/60";
 
   return (
     <div 
       ref={setNodeRef} 
       className={cn(
-        "flex flex-col bg-card/30 backdrop-blur-md rounded-2xl border h-full overflow-hidden transition-all duration-200",
+        "flex flex-col dub-card overflow-hidden transition-colors",
         isOver 
-          ? "border-primary ring-2 ring-primary/20 shadow-lg bg-primary/5" 
-          : "border-border/60 hover:border-border/80 shadow-xs"
+          ? "border-[#2563eb] ring-1 ring-[#2563eb]/20" 
+          : "border-border"
       )}
     >
-      {/* Column Header */}
-      <div className="px-4.5 py-4 border-b border-border/40 bg-card/40 flex justify-between items-center shrink-0 select-none">
-        <div className="flex items-center gap-2.5">
-          <span className={cn("w-2 h-2 rounded-full", dotColor)} />
-          <h3 className="font-bold text-sm tracking-tight text-foreground/95">{title}</h3>
-          <span className="text-[10px] bg-muted/80 text-muted-foreground px-2 py-0.5 rounded-full font-bold">
-            {goals.length}
-          </span>
+      {/* Inline quick-add bar for Focused mode, compact header for multi-column */}
+      {layoutMode === "focused" ? (
+        <div className="px-4 py-3 border-b border-border flex items-center gap-2.5 bg-card">
+          <Plus className="w-4 h-4 text-muted-foreground shrink-0" strokeWidth={1.8} />
+          <input
+            type="text"
+            value={newTitle}
+            onChange={(e) => setNewTitle(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                handleQuickSubmit();
+              }
+            }}
+            placeholder={`Add a goal to ${displayTitle}... (Press Enter)`}
+            className="flex-1 min-w-0 bg-transparent text-[13px] text-foreground placeholder:text-muted-foreground outline-none"
+          />
+          <button
+            type="button"
+            disabled={!newTitle.trim()}
+            onClick={handleQuickSubmit}
+            className="h-7 px-3 rounded-[6px] bg-foreground hover:opacity-90 text-background text-[12px] font-medium transition-opacity cursor-pointer shrink-0 disabled:opacity-30"
+          >
+            Add
+          </button>
         </div>
-        <button 
-          onClick={() => setIsQuickCreating(true)}
-          className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted/80 rounded-lg transition-colors cursor-pointer size-7 flex items-center justify-center border border-transparent hover:border-border/30"
-          title="Quick Add Goal"
-        >
-          <Plus size={14} />
-        </button>
-      </div>
+      ) : (
+        <div className="px-4 py-2.5 border-b border-border bg-card flex justify-between items-center shrink-0 select-none">
+          <div className="flex items-center gap-2">
+            <span className={cn("w-2 h-2 rounded-full", dotColor)} />
+            <h3 className="font-medium text-[13px] text-foreground">{displayTitle}</h3>
+            <span className="text-[11px] font-mono text-muted-foreground tabular-nums ml-0.5">
+              {goals.length}
+            </span>
+          </div>
+          <button 
+            type="button"
+            onClick={() => setIsQuickCreating(true)}
+            className="p-1 text-muted-foreground hover:text-foreground hover:bg-muted rounded-[6px] transition-colors cursor-pointer size-6 flex items-center justify-center"
+            title="Quick add goal"
+          >
+            <Plus size={14} strokeWidth={1.6} />
+          </button>
+        </div>
+      )}
 
-      {/* Column Scrollable Content */}
-      <div className="p-3 flex-1 overflow-y-auto space-y-3 flex flex-col justify-start min-h-[180px]">
+      {/* Column Content */}
+      <div className="p-3 space-y-2.5 flex flex-col justify-start min-h-[140px]">
         {goals.length === 0 && !isQuickCreating ? (
-          /* Custom styled Empty State */
           <div className={cn(
-            "flex-1 flex flex-col items-center justify-center border border-dashed rounded-xl p-6 text-center select-none my-2 min-h-[160px] transition-colors",
-            isOver ? "border-primary bg-primary/10" : "border-border/60 bg-card/10"
+            "flex flex-col items-center justify-center rounded-[10px] py-12 px-6 text-center select-none transition-colors",
+            isOver ? "bg-[#2563eb]/5 text-[#2563eb]" : ""
           )}>
-            <div className="size-9 rounded-full bg-muted flex items-center justify-center text-muted-foreground/80 mb-3 border border-border/20">
-              <Plus size={16} />
-            </div>
-            <h4 className="text-xs font-semibold text-foreground/80 mb-1">
-              {isOver ? "Drop goal here" : "No goals yet"}
-            </h4>
-            <p className="text-[10px] text-muted-foreground mb-4 max-w-[170px] leading-normal">
-              {isOver ? `Move to ${title}` : "Add a goal to this column to start tracking your progress."}
+            <p className="text-[13px] font-medium text-foreground mb-1">
+              {isOver ? `Drop to move to ${displayTitle}` : `No goals in ${displayTitle}`}
             </p>
-            <button 
-              onClick={() => setIsQuickCreating(true)}
-              className="text-[11px] font-bold px-3 py-1.5 bg-foreground text-background rounded-lg hover:opacity-90 active:scale-95 transition-all cursor-pointer"
-            >
-              Create Goal
-            </button>
+            <p className="text-[12px] text-muted-foreground max-w-[240px]">
+              {layoutMode === "focused"
+                ? "Type above and press Enter, or drag goals here from Today."
+                : "Click + above to add a goal, or drag one here."}
+            </p>
           </div>
         ) : (
           isMobile ? (
@@ -1020,11 +1037,11 @@ function GoalCardInner({
   return (
     <div 
       className={cn(
-        "bg-card/70 text-foreground border shadow-sm transition-all duration-300 flex flex-col group/card select-none text-left w-full hover:-translate-y-1 hover:bg-card relative overflow-hidden backdrop-blur-xs",
-        isCompact ? "p-3 gap-2 rounded-xl" : "p-4 gap-3 rounded-2xl",
+        "bg-card text-foreground border transition-colors flex flex-col group/card select-none text-left w-full relative overflow-hidden",
+        isCompact ? "p-3 gap-2 rounded-[10px]" : "p-3.5 gap-2.5 rounded-[10px]",
         priorityBorder,
-        isDragging ? "opacity-30 border-dashed border-muted-foreground/30 bg-muted/20" : "border-border/60 hover:border-primary/25 dark:hover:border-primary/20 hover:shadow-[0_8px_30px_rgba(99,102,241,0.06)]",
-        isOverlay && "shadow-2xl border-primary/30 scale-[1.03] cursor-grabbing rotate-1.5 bg-card/95"
+        isDragging ? "opacity-40 border-dashed border-[#d4d4d4] bg-muted/40" : "border-border hover:border-[#d4d4d4]",
+        isOverlay && "shadow-[0_10px_25px_-5px_rgba(0,0,0,0.12)] border-[#2563eb] cursor-grabbing bg-card"
       )}
     >
       <div className="flex items-start justify-between gap-2">

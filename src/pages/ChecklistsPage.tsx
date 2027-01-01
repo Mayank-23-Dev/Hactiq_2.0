@@ -7,6 +7,12 @@ import { toast } from "sonner";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  PageContainer,
+  PageHeader,
+  RowList,
+  CleanEmptyState,
+} from "../components/desktop/PageShell";
 
 export function ChecklistsPage() {
   const { checklists, addChecklist, updateChecklist, deleteChecklist } = useApp();
@@ -23,8 +29,23 @@ export function ChecklistsPage() {
 
   // Form Fields State
   const [title, setTitle] = useState("");
+  const [quickChecklistTitle, setQuickChecklistTitle] = useState("");
   const [items, setItems] = useState<ChecklistItem[]>([]);
   const [newQuickItemText, setNewQuickItemText] = useState("");
+
+  const handleQuickCreateChecklist = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = quickChecklistTitle.trim();
+    if (!trimmed) return;
+    addChecklist({
+      title: trimmed,
+      dueDate: getLocalDateString(),
+      assignee: "",
+      items: [],
+    });
+    setQuickChecklistTitle("");
+    toast.success("Checklist created");
+  };
 
   const handleOpenCreateModal = () => {
     setEditingChecklist(null);
@@ -121,118 +142,96 @@ export function ChecklistsPage() {
 
   return (
     <Layout title="Checklists">
-      <div className="p-8 max-w-7xl mx-auto space-y-6">
-        
-        {/* Header Block */}
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-border/40 pb-6">
-          <div className="space-y-1.5">
-            <h1 className="text-3xl font-extrabold text-foreground flex items-center gap-2.5">
-              <ListChecks className="w-8 h-8 text-primary" />
-              Checklists
-            </h1>
-            <p className="text-sm text-muted-foreground">Keep track of packing guides, project tasks, and logs.</p>
-          </div>
-          <button
-            onClick={handleOpenCreateModal}
-            className="flex items-center gap-2 px-4 py-2 bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-bold uppercase tracking-wider rounded-lg shadow-xs transition cursor-pointer"
-          >
-            <Plus size={16} /> New Checklist
-          </button>
-        </div>
+      <PageContainer>
+        <PageHeader
+          title="Checklists"
+          subtitle="Reusable lists for routines, launches, and recurring steps."
+          badge={checklists.length > 0 ? `${checklists.length}` : undefined}
+        />
 
-        {/* Checklists Cards Grid */}
+        {/* Inline Quick-Create Bar */}
+        <form onSubmit={handleQuickCreateChecklist} className="dub-card px-4 py-3 flex items-center gap-2.5">
+          <Plus className="w-4 h-4 text-muted-foreground shrink-0" strokeWidth={1.8} />
+          <input
+            type="text"
+            value={quickChecklistTitle}
+            onChange={(e) => setQuickChecklistTitle(e.target.value)}
+            placeholder="Create a new checklist... (Press Enter)"
+            className="flex-1 min-w-0 bg-transparent text-[14px] text-foreground placeholder:text-muted-foreground outline-none"
+          />
+          <button
+            type="submit"
+            disabled={!quickChecklistTitle.trim()}
+            className="h-7 px-3 rounded-[6px] bg-foreground hover:opacity-90 text-background text-[12px] font-medium transition-opacity cursor-pointer shrink-0 disabled:opacity-30"
+          >
+            Create
+          </button>
+        </form>
+
+        {/* Clean Divided Checklist List */}
         {checklists.length === 0 ? (
-          <div className="text-center py-20 bg-card border border-border/60 rounded-2xl p-8 max-w-xl mx-auto shadow-xs">
-            <ListChecks size={48} className="mx-auto text-muted-foreground opacity-45 mb-4 animate-pulse" />
-            <h3 className="text-base font-bold text-foreground mb-1">No active checklists</h3>
-            <p className="text-xs text-muted-foreground mb-6 leading-relaxed">
-              Create a checklist to organize your travel essentials, packing guidelines, or project tasks.
+          <div className="dub-card py-14 px-6 text-center space-y-1.5">
+            <p className="text-[14px] font-medium text-foreground">No checklists yet</p>
+            <p className="text-[12px] text-muted-foreground max-w-sm mx-auto leading-relaxed">
+              Type a name above and press <kbd className="px-1.5 py-0.5 rounded bg-muted border border-border font-mono text-[11px] text-foreground">Enter</kbd> to start a packing list, routine, or launch checklist.
             </p>
-            <Button onClick={handleOpenCreateModal} className="bg-primary hover:bg-primary/95 text-xs font-bold px-4 py-2">
-              <Plus size={15} className="mr-1" /> Create Checklist
-            </Button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {checklists.map(checklist => {
-              const completedCount = (checklist.items || []).filter(item => item.done).length;
+          <RowList>
+            {checklists.map((checklist) => {
+              const completedCount = (checklist.items || []).filter((item) => item.done).length;
               const totalCount = (checklist.items || []).length;
               const progressPercent = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
-              const formattedDate = new Date(checklist.dueDate).toLocaleDateString(undefined, { 
-                month: 'short', day: 'numeric', year: 'numeric' 
+              const formattedDate = new Date(checklist.dueDate).toLocaleDateString(undefined, {
+                month: "short",
+                day: "numeric",
+                year: "numeric",
               });
 
               return (
-                <div
+                <button
                   key={checklist.id}
+                  type="button"
                   onClick={() => setSelectedChecklist(checklist)}
-                  className="group relative bg-card border border-border hover:border-primary/30 rounded-2xl p-6 cursor-pointer hover:shadow-[0_12px_24px_rgba(99,102,241,0.06)] hover:-translate-y-0.5 transition-all duration-200 flex flex-col justify-between min-h-[220px]"
+                  className="w-full px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-muted/30 transition-colors text-left cursor-pointer"
                 >
-                  <div className="space-y-4 flex-grow flex flex-col justify-between">
-                    <div className="space-y-1.5">
-                      <div className="flex items-start justify-between gap-2">
-                        <h4 className="text-sm font-bold text-foreground leading-snug break-words group-hover:text-primary transition-colors">
-                          {checklist.title}
-                        </h4>
-                      </div>
-                      <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground font-semibold uppercase tracking-wider">
-                        <Calendar size={11} className="text-primary shrink-0" />
-                        <span>Logged {formattedDate}</span>
-                      </div>
-                    </div>
-
-                    {/* Compact Item Previews */}
-                    <div className="space-y-1.5 pt-3 border-t border-border/40 flex-grow">
-                      {(checklist.items || []).slice(0, 3).map(item => (
-                        <div key={item.id} className="flex items-center gap-2 text-xs text-muted-foreground/90">
-                          {item.done ? (
-                            <CheckCircle size={12} className="text-primary shrink-0" />
-                          ) : (
-                            <Circle size={12} className="text-muted-foreground/60 shrink-0" />
-                          )}
-                          <span className={`truncate ${item.done ? "line-through opacity-50 text-muted-foreground/50" : ""}`}>
-                            {item.text || "(empty)"}
-                          </span>
-                        </div>
-                      ))}
-                      {(checklist.items || []).length > 3 && (
-                        <div className="text-[10px] text-muted-foreground/50 italic pl-5">
-                          + {(checklist.items || []).length - 3} more items
-                        </div>
-                      )}
-                    </div>
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <p className="text-[13px] font-medium text-foreground truncate">
+                      {checklist.title}
+                    </p>
+                    <p className="text-[11px] text-muted-foreground font-mono">
+                      {formattedDate}
+                    </p>
                   </div>
 
-                  {/* Progress section */}
-                  <div className="space-y-2 mt-4 pt-3 border-t border-border/30 shrink-0">
-                    <div className="h-1 bg-muted rounded-full overflow-hidden">
+                  <div className="flex items-center gap-4 shrink-0">
+                    <div className="w-24 h-[3px] rounded-full bg-muted overflow-hidden hidden sm:block">
                       <div
-                        className="h-full bg-primary rounded-full transition-all duration-300"
+                        className="h-full bg-[#2563eb] rounded-full transition-all duration-300"
                         style={{ width: `${progressPercent}%` }}
                       />
                     </div>
-                    <div className="flex justify-between items-center text-[9px] text-muted-foreground font-semibold uppercase tracking-wider">
-                      <span>{progressPercent}% Complete</span>
-                      <span>{completedCount}/{totalCount} Done</span>
-                    </div>
+                    <span className="text-[11px] font-mono text-muted-foreground tabular-nums w-10 text-right">
+                      {completedCount}/{totalCount}
+                    </span>
                   </div>
-                </div>
+                </button>
               );
             })}
-          </div>
+          </RowList>
         )}
-      </div>
+      </PageContainer>
 
       {/* CREATE/EDIT CHECKLIST MODAL */}
       <Dialog open={showCreateEditModal} onOpenChange={setShowCreateEditModal}>
-        <DialogContent className="sm:max-w-[480px] bg-card border-border max-h-[85vh] flex flex-col p-6 overflow-hidden">
-          <DialogHeader className="shrink-0 pb-4 border-b border-border">
-            <DialogTitle className="text-lg font-black text-foreground">
-              {editingChecklist ? "Edit Checklist" : "Create New Checklist"}
+        <DialogContent className="sm:max-w-[460px] bg-card border-border rounded-[12px] max-h-[85vh] flex flex-col p-0 overflow-hidden">
+          <DialogHeader className="shrink-0 px-6 pt-5 pb-4 border-b border-border text-left">
+            <DialogTitle className="text-[16px] font-medium text-foreground">
+              {editingChecklist ? "Edit checklist" : "New checklist"}
             </DialogTitle>
           </DialogHeader>
 
-          <div className="flex-1 overflow-y-auto py-4 px-3 space-y-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <div className="flex-1 overflow-y-auto py-4 px-6 space-y-4 [scrollbar-width:thin]">
             {/* Title Field */}
             <div className="space-y-1.5">
               <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider block">Title</label>
@@ -285,21 +284,22 @@ export function ChecklistsPage() {
             </div>
           </div>
 
-          <DialogFooter className="shrink-0 pt-4 border-t border-border flex gap-2">
-            <Button
-              variant="outline"
+          <DialogFooter className="shrink-0 px-6 py-3.5 border-t border-border bg-muted/20 flex items-center justify-end gap-2">
+            <button
+              type="button"
               onClick={() => setShowCreateEditModal(false)}
-              className="flex-1 rounded-xl h-10 font-bold"
+              className="h-8 px-3.5 rounded-[8px] border border-border bg-card hover:bg-muted text-[12px] font-medium text-foreground transition-colors cursor-pointer"
             >
               Cancel
-            </Button>
-            <Button
+            </button>
+            <button
+              type="button"
               onClick={handleSave}
               disabled={!title.trim()}
-              className="flex-grow bg-primary hover:bg-primary/95 text-primary-foreground font-black rounded-xl h-10"
+              className="h-8 px-4 rounded-[8px] bg-foreground hover:opacity-90 text-background text-[12px] font-medium transition-opacity cursor-pointer disabled:opacity-40"
             >
-              {editingChecklist ? "Save Changes" : "Create Checklist"}
-            </Button>
+              {editingChecklist ? "Save changes" : "Create checklist"}
+            </button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

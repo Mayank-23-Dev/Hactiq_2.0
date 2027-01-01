@@ -1,86 +1,191 @@
 @custom-variant dark (&:is(.dark *));
 
+/* ============================================================================
+   Hactiq Desktop — Dub Light Design System Tokens
+   "frosted link dashboard on rice paper"
+   Border-first elevation, monochrome ink, Electric Blue (#2563eb) accent.
+   ============================================================================ */
+
 :root {
+  /* Dub Palette */
+  --color-canvas-white: #ffffff;
+  --color-paper-mist: #f5f5f5;
+  --color-paper-soft: #fafafa;
+  --color-ash: #e5e5e5;
+  --color-smoke: #d4d4d4;
+  --color-pebble: #c8c8c8;
+  --color-midnight-ink: #0a0a0a;
+  --color-charcoal: #171717;
+  --color-graphite: #262626;
+  --color-slate: #404040;
+  --color-steel: #525252;
+  --color-fog: #737373;
+  --color-silver: #a3a3a3;
+  --color-electric-blue: #2563eb;
+  --color-deep-sapphire: #1e40af;
+  --color-sky-wash: #dbeaff;
+  --color-soft-mint: #dcfce7;
+  --color-vivid-green: #16a34a;
+  --color-tangerine: #ea580c;
+  --color-tangerine-wash: #ffedd5;
+  --color-lavender: #7c3aed;
+  --color-lavender-wash: #ede9fe;
+  --color-primary-action-fill: #000000;
+  --gradient-conic-spectrum: conic-gradient(from -81deg, #ff0000, #eab308 99deg, #5cff80 162deg, #00fff9 216deg, #3a8bfd 288deg, #855afc);
+
+  /* Typography */
+  --font-satoshi: 'Satoshi', 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-inter: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-geist-mono: 'Geist Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Type Scale */
+  --text-caption: 11px;
+  --leading-caption: 1.5;
+  --text-body: 14px;
+  --leading-body: 1.43;
+  --text-body-lg: 16px;
+  --leading-body-lg: 1.5;
+  --text-body-xl: 18px;
+  --leading-body-xl: 1.56;
+  --text-subheading: 20px;
+  --leading-subheading: 1.4;
+  --text-heading-sm: 24px;
+  --leading-heading-sm: 1.33;
+  --text-heading: 30px;
+  --leading-heading: 1.38;
+  --text-heading-lg: 36px;
+  --leading-heading-lg: 1.11;
+  --text-display: 48px;
+  --leading-display: 1;
+
+  /* Radii */
+  --radius: 0.75rem; /* 12px cards */
+  --radius-tags: 9999px;
+  --radius-cards: 12px;
+  --radius-inputs: 6px;
+  --radius-buttons: 8px;
+  --radius-largecards: 16px;
+
+  /* Shadows (reserved for primary buttons & floating panels only) */
+  --shadow-subtle: rgba(0, 0, 0, 0.05) 0px 1px 2px 0px;
+  --shadow-ring: rgba(0, 0, 0, 0.06) 0px 0px 0px 4px;
+  --shadow-sm: rgba(0, 0, 0, 0.08) 0px 4px 6px -1px, rgba(0, 0, 0, 0.04) 0px 2px 4px -2px;
+  --shadow-md: rgba(0, 0, 0, 0.08) 0px 10px 15px -3px, rgba(0, 0, 0, 0.04) 0px 4px 6px -4px;
+  --shadow-lg: rgba(0, 0, 0, 0.09) 0px 20px 20px 0px;
+
+  /* Semantic shadcn mappings — Light (Default) */
   --font-size: 16px;
   --background: #ffffff;
-  --foreground: oklch(0.145 0 0);
+  --foreground: #171717;
   --card: #ffffff;
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: #030213;
-  --primary-foreground: oklch(1 0 0);
-  --secondary: oklch(0.95 0.0058 264.53);
-  --secondary-foreground: #030213;
-  --muted: #ececf0;
-  --muted-foreground: #717182;
-  --accent: #e9ebef;
-  --accent-foreground: #030213;
-  --destructive: #d4183d;
+  --card-foreground: #171717;
+  --popover: #ffffff;
+  --popover-foreground: #171717;
+  --primary: #0a0a0a;
+  --primary-foreground: #ffffff;
+  --secondary: #f5f5f5;
+  --secondary-foreground: #171717;
+  --muted: #f5f5f5;
+  --muted-foreground: #737373;
+  --accent: #f5f5f5;
+  --accent-foreground: #0a0a0a;
+  --destructive: #dc2626;
   --destructive-foreground: #ffffff;
-  --border: rgba(0, 0, 0, 0.1);
-  --input: var(--border);
-  --input-background: #f3f3f5;
-  --switch-background: #cbced4;
+  --border: #e5e5e5;
+  --input: #d4d4d4;
+  --input-background: #ffffff;
+  --switch-background: #d4d4d4;
   --font-weight-medium: 500;
   --font-weight-normal: 400;
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.646 0.222 41.116);
-  --chart-2: oklch(0.6 0.118 184.704);
-  --chart-3: oklch(0.398 0.07 227.392);
-  --chart-4: oklch(0.828 0.189 84.429);
-  --chart-5: oklch(0.769 0.188 70.08);
-  --radius: 0.75rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: #030213;
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --ring: #2563eb;
+
+  /* Charts */
+  --chart-1: #2563eb;
+  --chart-2: #16a34a;
+  --chart-3: #ea580c;
+  --chart-4: #7c3aed;
+  --chart-5: #525252;
+
+  /* Sidebar */
+  --sidebar: #f5f5f5;
+  --sidebar-foreground: #171717;
+  --sidebar-primary: #0a0a0a;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #e5e5e5;
+  --sidebar-accent-foreground: #0a0a0a;
+  --sidebar-border: #e5e5e5;
+  --sidebar-ring: #2563eb;
+
+  --calendar-indicator-invert: 0;
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.145 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.145 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.985 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.396 0.141 25.723);
-  --destructive-foreground: oklch(0.637 0.237 25.331);
-  --border: oklch(0.269 0 0);
-  --input: var(--border);
-  --input-background: oklch(0.269 0 0);
-  --switch-background: oklch(0.269 0 0);
-  --ring: oklch(0.439 0 0);
-  --chart-1: oklch(0.488 0.243 264.376);
-  --chart-2: oklch(0.696 0.17 162.48);
-  --chart-3: oklch(0.769 0.188 70.08);
-  --chart-4: oklch(0.627 0.265 303.9);
-  --chart-5: oklch(0.645 0.246 16.439);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(0.269 0 0);
-  --sidebar-ring: oklch(0.439 0 0);
+  --background: #121215;
+  --foreground: #f4f4f5;
+  --card: #19191d;
+  --card-foreground: #f4f4f5;
+  --popover: #1d1d22;
+  --popover-foreground: #f4f4f5;
+  --primary: #f4f4f5;
+  --primary-foreground: #0a0a0a;
+  --secondary: #202026;
+  --secondary-foreground: #f4f4f5;
+  --muted: #202026;
+  --muted-foreground: #a1a1aa;
+  --accent: #25252c;
+  --accent-foreground: #ffffff;
+  --destructive: #ef4444;
+  --destructive-foreground: #ffffff;
+  --border: #2a2a31;
+  --input: #34343d;
+  --input-background: #141418;
+  --switch-background: #3f3f46;
+  --ring: #3b82f6;
+
+  --chart-1: #3b82f6;
+  --chart-2: #22c55e;
+  --chart-3: #f97316;
+  --chart-4: #a78bfa;
+  --chart-5: #a1a1aa;
+
+  --sidebar: #0b0b0d;
+  --sidebar-foreground: #e4e4e7;
+  --sidebar-primary: #f4f4f5;
+  --sidebar-primary-foreground: #0a0a0a;
+  --sidebar-accent: #1d1d23;
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: #1c1c21;
+  --sidebar-ring: #3b82f6;
+
+  --calendar-indicator-invert: 1;
 }
 
 @theme inline {
-  --font-sans: "Inter", sans-serif;
-  --font-display: "Plus Jakarta Sans", sans-serif;
+  --font-sans: var(--font-inter);
+  --font-display: var(--font-satoshi);
+  --font-mono: var(--font-geist-mono);
+
+  /* Named Dub Tokens */
+  --color-canvas-white: var(--color-canvas-white);
+  --color-paper-mist: var(--color-paper-mist);
+  --color-ash: var(--color-ash);
+  --color-smoke: var(--color-smoke);
+  --color-pebble: var(--color-pebble);
+  --color-midnight-ink: var(--color-midnight-ink);
+  --color-charcoal: var(--color-charcoal);
+  --color-graphite: var(--color-graphite);
+  --color-slate: var(--color-slate);
+  --color-steel: var(--color-steel);
+  --color-fog: var(--color-fog);
+  --color-silver: var(--color-silver);
+  --color-electric-blue: var(--color-electric-blue);
+  --color-deep-sapphire: var(--color-deep-sapphire);
+  --color-soft-mint: var(--color-soft-mint);
+  --color-vivid-green: var(--color-vivid-green);
+  --color-tangerine: var(--color-tangerine);
+  --color-lavender: var(--color-lavender);
+
+  /* Semantic Colors */
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -102,18 +207,19 @@
   --color-input-background: var(--input-background);
   --color-switch-background: var(--switch-background);
   --color-ring: var(--ring);
-  
+
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
-  
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
-  
+
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-full: 9999px;
+
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
@@ -126,95 +232,297 @@
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
-  }
-
-  body {
-    @apply bg-background text-foreground;
-    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    @apply border-border outline-ring/40;
   }
 
   html {
     font-size: var(--font-size);
+    font-family: var(--font-inter);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
-  h1 {
-    font-size: var(--text-3xl);
-    font-weight: 700;
-    line-height: 1.25;
-    letter-spacing: -0.025em;
+  body {
+    @apply bg-background text-foreground;
+    font-family: var(--font-inter);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    background-color: var(--background);
+    color: var(--foreground);
   }
 
-  h2 {
-    font-size: var(--text-2xl);
-    font-weight: 600;
-    line-height: 1.3;
+  /* Satoshi reserved for display titles (36px+) */
+  .font-display-heading {
+    font-family: var(--font-satoshi);
+    font-weight: 500;
     letter-spacing: -0.02em;
   }
 
-  h3 {
-    font-size: var(--text-xl);
+  h1 {
+    font-family: var(--font-satoshi);
+    font-size: 2rem;
+    font-weight: 500;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+  }
+
+  h2 {
+    font-family: var(--font-inter);
+    font-size: 1.5rem;
     font-weight: 600;
-    line-height: 1.35;
+    line-height: 1.33;
     letter-spacing: -0.015em;
   }
 
-  h4 {
-    font-size: var(--text-lg);
+  h3 {
+    font-family: var(--font-inter);
+    font-size: 1.25rem;
     font-weight: 600;
     line-height: 1.4;
+    letter-spacing: -0.01em;
+  }
+
+  h4 {
+    font-family: var(--font-inter);
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1.45;
   }
 
   label {
-    font-size: var(--text-sm);
+    font-size: 0.875rem;
     font-weight: 500;
-    line-height: 1.5;
+    line-height: 1.43;
   }
 
   button {
-    font-size: var(--text-sm);
+    font-size: 0.875rem;
     font-weight: 500;
-    line-height: 1.5;
+    line-height: 1.43;
   }
 
   input, textarea, select {
-    font-size: var(--text-sm);
+    font-size: 0.875rem;
     font-weight: 400;
-    line-height: 1.5;
+    line-height: 1.43;
   }
 }
 
-/* Glassmorphism custom classes - adjusted for black & white aesthetics */
+/* Dub Hairline & Blueprint Surface Helpers */
+.dub-card {
+  background-color: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+}
+
+.dark .dub-card {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035), 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+
+.dub-elevated-card {
+  background-color: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: var(--shadow-ring);
+}
+
+.dub-muted-panel {
+  background-color: var(--secondary);
+  border-radius: 12px;
+}
+
+.dub-dot-grid {
+  background-image: radial-gradient(circle, rgba(23, 23, 23, 0.11) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+.dark .dub-dot-grid {
+  background-image: radial-gradient(circle, rgba(255, 255, 255, 0.08) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+.dub-input {
+  background-color: var(--card);
+  border: 1px solid var(--color-midnight-ink);
+  border-radius: 6px;
+  color: var(--foreground);
+}
+
+.dark .dub-input {
+  border-color: var(--border);
+}
+
+/* Legacy glass-panel class neutralized into Dub flat hairline card */
 .glass-panel {
-  background: rgba(255, 255, 255, 0.01);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.6);
+  background: var(--card);
+  border: 1px solid var(--border);
+  box-shadow: none;
 }
 
 .dark .glass-panel {
-  background: rgba(10, 10, 10, 0.4);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.7);
+  background: var(--card);
+  border: 1px solid var(--border);
+  box-shadow: none;
 }
 
 .glass-panel-hover {
-  transition: all 0.2s ease-in-out;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
 }
 
 .glass-panel-hover:hover {
-  background: rgba(255, 255, 255, 0.02);
-  border-color: rgba(255, 255, 255, 0.15);
-  box-shadow: 0 15px 35px -8px rgba(255, 255, 255, 0.03);
+  background: var(--muted);
+  border-color: var(--color-smoke);
+  box-shadow: none;
 }
 
 .dark .glass-panel-hover:hover {
-  background: rgba(255, 255, 255, 0.02);
-  border-color: rgba(255, 255, 255, 0.12);
-  box-shadow: 0 15px 35px -8px rgba(255, 255, 255, 0.02);
+  background: var(--muted);
+  border-color: var(--input);
+  box-shadow: none;
+}
+
+/* Unified Dub / Linear App Shell — subtle top sheen & dot-grid depth */
+.dub-app-shell main {
+  background-color: var(--background);
+  background-image:
+    radial-gradient(ellipse 80% 42% at 50% 0%, rgba(37, 99, 235, 0.055), transparent 70%),
+    radial-gradient(circle, rgba(23, 23, 23, 0.055) 1px, transparent 1px);
+  background-size: 100% 100%, 24px 24px;
+  background-attachment: local;
+}
+
+.dark .dub-app-shell main {
+  background-image:
+    radial-gradient(ellipse 75% 40% at 50% 0%, rgba(59, 130, 246, 0.085), transparent 68%),
+    radial-gradient(circle, rgba(255, 255, 255, 0.032) 1px, transparent 1px);
+  background-size: 100% 100%, 24px 24px;
+  background-attachment: local;
+}
+
+.dub-app-shell main h1 {
+  font-family: var(--font-satoshi);
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  color: var(--foreground);
+}
+
+.dub-app-shell main .shadow-2xl,
+.dub-app-shell main .shadow-xl,
+.dub-app-shell main .shadow-lg {
+  box-shadow: var(--shadow-subtle) !important;
+}
+
+.dub-app-shell main .shadow-md,
+.dub-app-shell main .shadow-sm {
+  box-shadow: none !important;
+}
+
+.dub-app-shell main .backdrop-blur,
+.dub-app-shell main .backdrop-blur-sm,
+.dub-app-shell main .backdrop-blur-md,
+.dub-app-shell main .backdrop-blur-xl {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* Crisp flat cards instead of translucent glass remnants */
+.dub-app-shell main [class*="bg-card/"] {
+  background-color: var(--card);
+}
+
+.dub-app-shell main [class*="border-border/"] {
+  border-color: var(--border);
+}
+
+/* Clean rounded Dub typography for tabular metrics & badges */
+.dub-app-shell main .font-mono,
+.dub-app-shell main .tabular-nums {
+  font-family: var(--font-geist-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Keep dialogs & popovers sharp, elevated, with crisp inner highlight */
+[data-radix-popper-content-wrapper] > *,
+[role="dialog"] {
+  background-color: var(--card) !important;
+  border-color: var(--border) !important;
+  border-radius: 14px !important;
+  box-shadow: 0 24px 60px -12px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.04) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* Strip legacy ambient glow spotlights (blur-[80px], blur-[90px], blur-3xl) inside dialogs */
+[role="dialog"] [class*="blur-["],
+[role="dialog"] [class*="blur-3xl"],
+[role="dialog"] [class*="blur-2xl"] {
+  display: none !important;
+}
+
+/* Crisp flat dialog typography matching Home & Settings */
+[role="dialog"] h2 {
+  font-family: var(--font-satoshi);
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+
+[role="dialog"] input:focus,
+[role="dialog"] textarea:focus {
+  border-color: #2563eb !important;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14) !important;
+}
+
+/* Unify legacy Settings tabs inside SettingsModal to match the flat General tab */
+.dub-settings-pane > div.bg-card,
+.dub-settings-pane > div.bg-card\/50 {
+  background-color: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+}
+
+.dub-settings-pane .shadow-sm,
+.dub-settings-pane .shadow-md,
+.dub-settings-pane .shadow-lg,
+.dub-settings-pane .shadow-2xl {
+  box-shadow: none !important;
+}
+
+.dub-settings-pane .font-black {
+  font-weight: 500 !important;
+}
+
+.dub-settings-pane h2 {
+  font-family: var(--font-satoshi);
+  font-weight: 500;
+  font-size: 1.5rem;
+  letter-spacing: -0.02em;
+}
+
+/* Global desktop polish: neutralize legacy heavy web classes across Board & TaskDetail */
+.dub-app-shell .font-black,
+[role="dialog"] .font-black {
+  font-weight: 500 !important;
+}
+
+.dub-app-shell main .rounded-3xl {
+  border-radius: 14px !important;
+}
+
+[role="dialog"] .rounded-3xl,
+[role="dialog"].rounded-3xl {
+  border-radius: 14px !important;
+}
+
+/* Tauri desktop drag region support */
+.app-drag-region {
+  -webkit-app-region: drag;
+  user-select: none;
+}
+
+.app-no-drag {
+  -webkit-app-region: no-drag;
 }
 
 @keyframes fadeIn {
@@ -229,10 +537,26 @@
 }
 
 .animate-fadeIn {
-  animation: fadeIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: fadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-/* Custom styling for native date picker inputs to remove browser blue colors */
+@keyframes indeterminateBar {
+  0% {
+    transform: translateX(-100%);
+  }
+  50% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.animate-indeterminate {
+  animation: indeterminateBar 1.6s ease-in-out infinite;
+}
+
+/* Date picker */
 input[type="date"] {
   color-scheme: light dark;
 }
@@ -241,8 +565,8 @@ input[type="date"]:focus-visible,
 input[type="date"]:focus,
 input[type="date"]:active {
   outline: none !important;
-  border-color: var(--foreground) !important;
-  box-shadow: 0 0 0 1px var(--foreground) !important;
+  border-color: var(--color-electric-blue) !important;
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.15) !important;
 }
 
 input[type="date"]::-webkit-calendar-picker-indicator {
@@ -257,42 +581,24 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   transform: scale(1.05);
 }
 
-:root {
-  --calendar-indicator-invert: 0;
-}
-
-.dark {
-  --calendar-indicator-invert: 1;
-}
-
-/* Recharts Shared Global Customizations for Dark/Light Mode Compatibility */
-
-/* Prevent Y-Axis tick label clipping */
+/* Recharts Shared Customizations */
 .recharts-surface {
   overflow: visible !important;
 }
 .recharts-wrapper {
   overflow: visible !important;
 }
-
-/* Align active hover bar highlight colors to theme's --muted variable */
 .recharts-rectangle.recharts-tooltip-cursor {
   fill: var(--muted) !important;
-  fill-opacity: 0.15 !important;
+  fill-opacity: 0.6 !important;
 }
-
-/* Tooltip container background, border, and shadows matching theme card design */
 .recharts-default-tooltip {
   background-color: var(--card) !important;
   border: 1px solid var(--border) !important;
   border-radius: 8px !important;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15) !important;
+  box-shadow: var(--shadow-sm) !important;
 }
-
-/* Tooltip text colors matching theme foreground color */
 .recharts-default-tooltip .recharts-tooltip-item,
 .recharts-default-tooltip .recharts-tooltip-label {
   color: var(--foreground) !important;
 }
-
-

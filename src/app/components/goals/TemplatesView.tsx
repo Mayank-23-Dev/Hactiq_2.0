@@ -507,141 +507,94 @@ export function TemplatesView() {
 
   return (
     <Layout title="Goals">
-      <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-8 animate-in fade-in duration-300">
+      <div className="max-w-[920px] mx-auto px-5 sm:px-8 py-8 space-y-5">
         
-        {/* Top Hero Banner */}
-        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-card via-card to-accent/30 border border-border p-6 sm:p-8 shadow-sm">
-          <div className="absolute top-0 right-0 -mr-16 -mt-16 w-64 h-64 bg-primary/10 rounded-full blur-3xl pointer-events-none" />
-          <div className="absolute bottom-0 left-1/3 -mb-12 w-48 h-48 bg-purple-500/10 rounded-full blur-2xl pointer-events-none" />
-
-          <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-            <div className="space-y-2 max-w-2xl">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 border border-primary/20 text-primary text-xs font-bold uppercase tracking-wider">
-                <Target size={13} className="text-primary" />
-                Active Goals & Precision Targets
-              </div>
-              <h1 className="text-3xl sm:text-4xl font-black text-foreground tracking-tight">
-                Goals
-              </h1>
-              <p className="text-sm text-muted-foreground leading-relaxed">
-                Define your goals, configure quantitative targets and precision sliders, and update your progress live as you move towards completion.
-              </p>
-            </div>
-
-            <button 
-              onClick={handleOpenAddModal}
-              className="inline-flex items-center justify-center gap-2 bg-primary hover:bg-primary/90 text-primary-foreground font-extrabold py-3 px-6 rounded-2xl transition shadow-lg shadow-primary/20 hover:shadow-primary/30 hover:scale-[1.02] active:scale-[0.98] cursor-pointer shrink-0"
-            >
-              <Plus size={20} />
-              <span>Create Goal</span>
-            </button>
+        {/* Clean Focused Header */}
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h1 className="font-display-heading text-[28px] leading-[1.15] text-foreground">
+              Goals
+            </h1>
+            <p className="text-[12px] font-mono text-muted-foreground mt-1">
+              {templates.length === 0
+                ? "Long-term plans and live slider targets."
+                : `${totalGoalsCount} ${totalGoalsCount === 1 ? "plan" : "plans"} · ${totalTargetsCount} targets · ${metricSlidersCount} sliders · ${completedGoalsCount} completed`}
+            </p>
           </div>
 
-          {/* Quick Metrics Bar */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-6 pt-6 border-t border-border/60">
-            <div className="p-3.5 rounded-2xl bg-background/60 border border-border/60 backdrop-blur-sm">
-              <div className="flex items-center gap-2 text-muted-foreground text-xs font-semibold">
-                <Target size={14} className="text-primary" />
-                <span>Total Goals</span>
-              </div>
-              <p className="text-2xl font-black text-foreground mt-1">{totalGoalsCount}</p>
-            </div>
-
-            <div className="p-3.5 rounded-2xl bg-background/60 border border-border/60 backdrop-blur-sm">
-              <div className="flex items-center gap-2 text-muted-foreground text-xs font-semibold">
-                <Sliders size={14} className="text-primary" />
-                <span>Metric Sliders</span>
-              </div>
-              <p className="text-2xl font-black text-foreground mt-1">{metricSlidersCount}</p>
-            </div>
-
-            <div className="p-3.5 rounded-2xl bg-background/60 border border-border/60 backdrop-blur-sm">
-              <div className="flex items-center gap-2 text-muted-foreground text-xs font-semibold">
-                <Layers size={14} className="text-primary" />
-                <span>Total Targets</span>
-              </div>
-              <p className="text-2xl font-black text-foreground mt-1">{totalTargetsCount}</p>
-            </div>
-
-            <div className="p-3.5 rounded-2xl bg-background/60 border border-border/60 backdrop-blur-sm">
-              <div className="flex items-center gap-2 text-muted-foreground text-xs font-semibold">
-                <CheckCircle2 size={14} className="text-emerald-500" />
-                <span>Goals Completed</span>
-              </div>
-              <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1">{completedGoalsCount}</p>
-            </div>
-          </div>
+          <button 
+            type="button"
+            onClick={handleOpenAddModal}
+            className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-[8px] bg-foreground hover:opacity-90 text-background text-[12px] font-medium transition-opacity cursor-pointer shrink-0"
+          >
+            <Plus size={14} strokeWidth={1.8} />
+            <span>New goal</span>
+          </button>
         </div>
 
-        {/* Search & Filter Bar */}
-        <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
-          <div className="relative flex-1 max-w-md">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <input
-              type="text"
-              placeholder="Search goals, targets, or milestones..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-10 pr-10 py-2.5 text-sm bg-card border border-border rounded-xl outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all text-foreground"
-            />
-            {searchQuery && (
-              <button 
-                onClick={() => setSearchQuery("")} 
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-              >
-                <X size={14} />
-              </button>
-            )}
-          </div>
+        {/* Search & Filter Bar (only when plans exist) */}
+        {templates.length > 0 && (
+          <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
+            <div className="relative flex-1 max-w-xs">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" strokeWidth={1.6} />
+              <input
+                type="text"
+                placeholder="Search goals or targets..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full h-8 pl-8 pr-8 text-[12px] bg-card border border-border rounded-[8px] outline-none focus:border-foreground/40 transition-colors text-foreground placeholder:text-muted-foreground"
+              />
+              {searchQuery && (
+                <button 
+                  type="button"
+                  onClick={() => setSearchQuery("")} 
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+                >
+                  <X size={13} strokeWidth={1.6} />
+                </button>
+              )}
+            </div>
 
-          {/* Filter Chips */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            {[
-              { id: "all", label: "All Goals" },
-              { id: "sliders", label: "Sliders Only" },
-              { id: "active", label: "Active" },
-              { id: "completed", label: "Completed" },
-              { id: "work", label: "Work" },
-              { id: "health", label: "Health" },
-              { id: "learning", label: "Learning" },
-              { id: "personal", label: "Personal" }
-            ].map(f => (
-              <button
-                key={f.id}
-                onClick={() => setSelectedFilter(f.id)}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-                  selectedFilter === f.id
-                    ? "bg-primary text-primary-foreground shadow-sm"
-                    : "bg-muted/60 text-muted-foreground hover:text-foreground hover:bg-muted"
-                }`}
-              >
-                {f.label}
-              </button>
-            ))}
+            <div className="flex items-center gap-1 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              {[
+                { id: "all", label: "All" },
+                { id: "sliders", label: "Sliders" },
+                { id: "active", label: "Active" },
+                { id: "completed", label: "Completed" },
+                { id: "work", label: "Work" },
+                { id: "health", label: "Health" },
+                { id: "learning", label: "Learning" },
+                { id: "personal", label: "Personal" }
+              ].map(f => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setSelectedFilter(f.id)}
+                  className={`h-7 px-2.5 rounded-full text-[12px] font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 border ${
+                    selectedFilter === f.id
+                      ? "bg-foreground text-background border-foreground"
+                      : "bg-transparent text-muted-foreground border-transparent hover:text-foreground hover:bg-muted/60"
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Goals Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {filteredTemplates.length === 0 ? (
-            <div className="col-span-full text-center py-20 px-4 bg-card rounded-3xl border border-dashed border-border space-y-4">
-              <div className="w-16 h-16 rounded-3xl bg-muted/50 text-muted-foreground flex items-center justify-center mx-auto">
-                <Target size={28} />
-              </div>
-              <div className="space-y-1">
-                <h3 className="text-base font-bold text-foreground">No Goals Found</h3>
-                <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-                  {searchQuery || selectedFilter !== "all" 
-                    ? "No goals match your search or filter. Try clearing filters."
-                    : "You haven't created any goals yet. Start by defining your targets and precision metrics."}
-                </p>
-              </div>
-              <button
-                onClick={handleOpenAddModal}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-bold hover:bg-primary/90 transition cursor-pointer"
-              >
-                <Plus size={14} /> Create Goal
-              </button>
+            <div className="col-span-full dub-card py-14 px-6 text-center space-y-2">
+              <p className="text-[14px] font-medium text-foreground">
+                {searchQuery || selectedFilter !== "all" ? "No matching goals" : "No goal plans yet"}
+              </p>
+              <p className="text-[12px] text-muted-foreground max-w-sm mx-auto leading-relaxed">
+                {searchQuery || selectedFilter !== "all"
+                  ? "Try clearing your search or filter to see all plans."
+                  : "Click New goal above to create a monthly plan with quantitative targets and live progress sliders."}
+              </p>
             </div>
           ) : (
             filteredTemplates.map(t => {
@@ -658,78 +611,74 @@ export function TemplatesView() {
               return (
                 <div 
                   key={t.id} 
-                  className={`group rounded-3xl bg-card border transition-all duration-200 flex flex-col justify-between overflow-hidden ${
+                  className={`dub-card flex flex-col justify-between overflow-hidden transition-colors ${
                     isCompleteGoal 
-                      ? "border-emerald-500/40 shadow-sm shadow-emerald-500/5 hover:border-emerald-500" 
-                      : "border-border hover:border-primary/40 hover:shadow-md"
+                      ? "border-[#16a34a]/35" 
+                      : "hover:border-foreground/25"
                   }`}
                 >
                   {/* Card Top */}
-                  <div className="p-5 sm:p-6 space-y-4">
+                  <div className="p-5 space-y-3.5">
                     {/* Header: Title, Status Badge, Due Date, Actions */}
-                    <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-start justify-between gap-2">
                       <div className="space-y-1.5 min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <h3 className="font-extrabold text-lg text-foreground tracking-tight truncate" title={t.name}>
-                            {t.name}
-                          </h3>
-                        </div>
+                        <h3 className="font-medium text-[15px] text-foreground tracking-tight truncate" title={t.name}>
+                          {t.name}
+                        </h3>
 
-                        <div className="flex items-center gap-2 flex-wrap text-xs">
+                        <div className="flex items-center gap-2 flex-wrap">
                           {isCompleteGoal ? (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-md border border-emerald-500/20">
-                              <CheckCircle2 size={11} /> Completed (100%)
+                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#16a34a] bg-[#dcfce7] dark:bg-[#16a34a]/15 px-2 py-0.5 rounded-full">
+                              <CheckCircle2 size={10} strokeWidth={1.8} /> Completed
                             </span>
                           ) : isExpired ? (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-destructive bg-destructive/10 px-2 py-0.5 rounded-md border border-destructive/20">
-                              <AlertCircle size={11} /> Expired ({t.dueDate})
+                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-destructive bg-destructive/10 px-2 py-0.5 rounded-full">
+                              <AlertCircle size={10} strokeWidth={1.8} /> Expired
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-primary bg-primary/10 px-2 py-0.5 rounded-md border border-primary/20">
-                              <Target size={11} /> In Progress ({percentage}%)
+                            <span className="inline-flex items-center gap-1 text-[11px] font-mono text-muted-foreground border border-border bg-muted/40 px-2 py-0.5 rounded-full tabular-nums">
+                              {percentage}%
                             </span>
                           )}
 
                           {t.dueDate && !isExpired && (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-muted-foreground bg-muted/60 px-2 py-0.5 rounded-md border border-border/40">
-                              <Clock size={11} /> Due {t.dueDate}
+                            <span className="inline-flex items-center gap-1 text-[11px] font-mono text-muted-foreground">
+                              Due {t.dueDate}
                             </span>
                           )}
 
                           {metricCount > 0 && (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-muted-foreground">
-                              <Sliders size={11} /> {metricCount} slider{metricCount === 1 ? "" : "s"}
+                            <span className="inline-flex items-center gap-1 text-[11px] font-mono text-muted-foreground">
+                              <Sliders size={10} strokeWidth={1.6} /> {metricCount}
                             </span>
                           )}
                         </div>
                       </div>
 
                       {/* Action buttons */}
-                      <div className="flex items-center gap-1 shrink-0">
-                        {/* 1-Click Share Button */}
+                      <div className="flex items-center gap-0.5 shrink-0">
                         <button 
+                          type="button"
                           onClick={() => handleShareTemplate(t)}
-                          className={`p-2 rounded-xl transition-all cursor-pointer ${
+                          className={`p-1.5 rounded-[6px] transition-colors cursor-pointer ${
                             isCopied 
-                              ? "bg-emerald-500/20 text-emerald-500 border border-emerald-500/30" 
-                              : "text-muted-foreground hover:text-primary hover:bg-primary/10"
+                              ? "text-[#16a34a] bg-[#dcfce7] dark:bg-[#16a34a]/15" 
+                              : "text-muted-foreground hover:text-foreground hover:bg-muted"
                           }`}
-                          title="Copy 1-Click Shareable Link"
+                          title="Copy share link"
                         >
-                          {isCopied ? <Check size={16} /> : <Share2 size={16} />}
+                          {isCopied ? <Check size={13} strokeWidth={1.8} /> : <Share2 size={13} strokeWidth={1.6} />}
                         </button>
-
-                        {/* Edit Button */}
                         <button 
+                          type="button"
                           onClick={() => handleOpenEditModal(t)}
-                          className="p-2 text-muted-foreground hover:text-foreground hover:bg-accent rounded-xl transition cursor-pointer"
-                          title="Edit Goal"
+                          className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted rounded-[6px] transition-colors cursor-pointer"
+                          title="Edit goal"
                         >
-                          <Pencil size={16} />
+                          <Pencil size={13} strokeWidth={1.6} />
                         </button>
-
-                        {/* Delete Button */}
                         <button 
+                          type="button"
                           onClick={() => {
                             setConfirmTitle("Delete Goal");
                             setConfirmDesc(`Are you sure you want to permanently delete "${t.name}"? This cannot be undone.`);
@@ -739,28 +688,28 @@ export function TemplatesView() {
                             });
                             setConfirmOpen(true);
                           }}
-                          className="p-2 text-destructive hover:bg-destructive/10 rounded-xl transition cursor-pointer"
-                          title="Delete Goal"
+                          className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-[6px] transition-colors cursor-pointer"
+                          title="Delete goal"
                         >
-                          <Trash2 size={16} />
+                          <Trash2 size={13} strokeWidth={1.6} />
                         </button>
                       </div>
                     </div>
 
                     {/* Overall Goal Progress Bar */}
-                    <div className="space-y-1.5 pt-1">
-                      <div className="flex items-center justify-between text-xs font-semibold">
-                        <span className="text-muted-foreground text-[11px]">
-                          {achievedCount} of {goalCount} {goalCount === 1 ? "target" : "targets"} reached
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="text-muted-foreground">
+                          {achievedCount} of {goalCount} {goalCount === 1 ? "target" : "targets"}
                         </span>
-                        <span className={`font-black ${isCompleteGoal ? "text-emerald-600 dark:text-emerald-400" : "text-primary"}`}>
+                        <span className={`font-mono tabular-nums ${isCompleteGoal ? "text-[#16a34a]" : "text-foreground"}`}>
                           {percentage}%
                         </span>
                       </div>
-                      <div className="w-full h-2 rounded-full bg-muted/60 overflow-hidden">
+                      <div className="w-full h-[3px] rounded-full bg-muted overflow-hidden">
                         <div 
                           className={`h-full transition-all duration-300 rounded-full ${
-                            isCompleteGoal ? "bg-emerald-500" : "bg-primary"
+                            isCompleteGoal ? "bg-[#16a34a]" : "bg-[#2563eb]"
                           }`}
                           style={{ width: `${percentage}%` }}
                         />
@@ -769,25 +718,26 @@ export function TemplatesView() {
 
                     {/* Description */}
                     {t.description && (
-                      <p className="text-xs text-muted-foreground leading-relaxed line-clamp-2">
+                      <p className="text-[12px] text-muted-foreground leading-relaxed line-clamp-2">
                         {t.description}
                       </p>
                     )}
 
                     {/* Expand/Collapse Toggle Button */}
-                    <div className="flex items-center justify-between pt-1 border-t border-border/50">
+                    <div className="flex items-center justify-between pt-2 border-t border-border">
                       <button
+                        type="button"
                         onClick={() => toggleTemplateExpand(t.id)}
-                        className="inline-flex items-center gap-1.5 text-xs font-bold text-muted-foreground hover:text-foreground transition cursor-pointer"
+                        className="inline-flex items-center gap-1 text-[12px] font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
                       >
-                        <span>{expanded ? "Hide Targets" : `View Targets (${goalCount})`}</span>
-                        {expanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                        <span>{expanded ? "Hide targets" : `Show targets (${goalCount})`}</span>
+                        {expanded ? <ChevronUp size={13} strokeWidth={1.6} /> : <ChevronDown size={13} strokeWidth={1.6} />}
                       </button>
                     </div>
 
                     {/* Targets List with Sliders & Checkpoints */}
                     {expanded && (
-                      <div className="space-y-3 pt-1">
+                      <div className="divide-y divide-border border-t border-border -mx-5 px-5">
                         {items.map(item => {
                           const hasMetric = item.targetValue !== undefined && item.targetValue > (item.startValue ?? 0);
                           const start = item.startValue ?? 0;
@@ -801,11 +751,7 @@ export function TemplatesView() {
                           return (
                             <div 
                               key={item.id} 
-                              className={`p-3 rounded-2xl border transition-all ${
-                                isComplete 
-                                  ? "bg-emerald-500/[0.04] border-emerald-500/20" 
-                                  : "bg-background/80 border-border shadow-sm"
-                              }`}
+                              className="py-3 space-y-2"
                             >
                               {/* Title & Checkbox / Milestone Row */}
                               <div className="flex items-start gap-2.5">
@@ -941,25 +887,27 @@ export function TemplatesView() {
 
                   {/* Card Bottom CTA */}
                   {isCompleteGoal ? (
-                    <div className="p-3.5 bg-emerald-500/10 border-t border-emerald-500/20 text-center flex items-center justify-center gap-2 text-xs font-black text-emerald-600 dark:text-emerald-400">
-                      <CheckCircle2 size={15} />
-                      Goal Completed! All targets achieved.
+                    <div className="px-5 py-2.5 bg-[#dcfce7]/50 dark:bg-[#16a34a]/10 border-t border-border flex items-center justify-center gap-1.5 text-[12px] font-medium text-[#16a34a]">
+                      <CheckCircle2 size={13} strokeWidth={1.8} />
+                      All targets completed
                     </div>
                   ) : (
-                    <div className="p-3 bg-muted/20 border-t border-border/60 flex items-center gap-2">
+                    <div className="px-4 py-2.5 bg-muted/20 border-t border-border flex items-center gap-2">
                       <button
+                        type="button"
                         onClick={() => handleOpenEditModal(t)}
-                        className="flex-1 py-2 px-3 rounded-xl bg-muted/60 hover:bg-muted text-foreground text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer"
+                        className="flex-1 h-7 px-2.5 rounded-[6px] border border-border bg-card hover:bg-muted text-foreground text-[12px] font-medium transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                       >
-                        <Pencil size={13} />
-                        Edit Targets
+                        <Pencil size={12} strokeWidth={1.6} />
+                        Edit targets
                       </button>
                       <button
+                        type="button"
                         onClick={() => handleShareTemplate(t)}
-                        className="py-2 px-3 rounded-xl bg-primary/10 hover:bg-primary/20 text-primary text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer"
-                        title="Share Goal"
+                        className="h-7 px-2.5 rounded-[6px] border border-border bg-card hover:bg-muted text-muted-foreground hover:text-foreground text-[12px] font-medium transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                        title="Share goal"
                       >
-                        <Share2 size={13} />
+                        <Share2 size={12} strokeWidth={1.6} />
                         Share
                       </button>
                     </div>
@@ -974,53 +922,47 @@ export function TemplatesView() {
       {/* CREATE / EDIT TEMPLATE MODAL */}
       <Dialog open={showModal} onOpenChange={setShowModal}>
         <DialogContent 
-          className="w-[95%] sm:max-w-[850px] lg:max-w-4xl p-6 sm:p-8 rounded-3xl bg-background border border-border shadow-2xl overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden max-h-[90vh]"
+          className="w-[95%] sm:max-w-[780px] p-0 rounded-[12px] bg-card border border-border overflow-hidden max-h-[88vh] flex flex-col"
         >
-          <DialogHeader className="space-y-2 pb-2 text-left">
-            <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center font-bold">
-                <Target size={22} className="text-primary" />
-              </div>
-              <div>
-                <DialogTitle className="text-xl font-extrabold text-foreground">
-                  {editingId ? "Edit Goal" : "Create New Goal"}
-                </DialogTitle>
-                <DialogDescription className="text-xs text-muted-foreground">
-                  Set up your goal with measurable targets, completion deadline, and precision sliders.
-                </DialogDescription>
-              </div>
-            </div>
+          <DialogHeader className="px-6 pt-5 pb-4 border-b border-border text-left shrink-0 space-y-1">
+            <DialogTitle className="text-[16px] font-medium text-foreground">
+              {editingId ? "Edit goal" : "New goal"}
+            </DialogTitle>
+            <DialogDescription className="text-[12px] text-muted-foreground">
+              Define measurable targets, deadline, and live progress sliders.
+            </DialogDescription>
           </DialogHeader>
 
+          <div className="overflow-y-auto px-6 py-4 space-y-4 flex-1 [scrollbar-width:thin]">
           {/* Creation Mode Switcher */}
-          <div className="flex p-1 bg-muted/40 border border-border/50 rounded-2xl gap-1 my-2">
+          <div className="flex p-0.5 bg-muted border border-border rounded-[8px] gap-0.5">
             <button
               type="button"
               onClick={() => setCreationMode("manual")}
-              className={`flex-1 py-1.5 text-xs font-bold rounded-xl transition-all cursor-pointer ${
+              className={`flex-1 h-7 text-[12px] font-medium rounded-[6px] transition-colors cursor-pointer ${
                 creationMode === "manual"
-                  ? "bg-background text-foreground shadow-sm font-black"
+                  ? "bg-card text-foreground"
                   : "text-muted-foreground hover:text-foreground"
               }`}
             >
-              Interactive Goal Builder
+              Interactive builder
             </button>
             <button
               type="button"
               onClick={() => setCreationMode("import")}
-              className={`flex-1 py-1.5 text-xs font-bold rounded-xl transition-all cursor-pointer ${
+              className={`flex-1 h-7 text-[12px] font-medium rounded-[6px] transition-colors cursor-pointer ${
                 creationMode === "import"
-                  ? "bg-background text-foreground shadow-sm font-black"
+                  ? "bg-card text-foreground"
                   : "text-muted-foreground hover:text-foreground"
               }`}
             >
-              Import from File (.txt)
+              Import (.txt)
             </button>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-5 mt-2">
+          <form onSubmit={handleSubmit} className="space-y-4">
             {/* Goal Core Info */}
-            <div className="space-y-3.5 bg-muted/20 p-4 rounded-2xl border border-border/60">
+            <div className="space-y-3.5 bg-muted/30 p-4 rounded-[10px] border border-border">
               <div>
                 <label className="block text-[11px] font-black uppercase tracking-wider text-muted-foreground mb-1.5">
                   Goal Title *
@@ -1424,7 +1366,7 @@ Here is my checklist/routine:
 
                   {showFormatGuide && (
                     <div className="mt-3 bg-muted/30 border border-border/40 p-3.5 rounded-2xl space-y-2 text-xs text-muted-foreground leading-relaxed font-mono">
-                      <pre className="text-[10px] bg-black/20 p-2.5 rounded-xl overflow-x-auto text-foreground">
+                      <pre className="text-[11px] bg-card border border-border p-3 rounded-[8px] overflow-x-auto text-foreground">
 {`Template: Morning Health Sprint
 Description: Health and fitness routine
 
@@ -1487,6 +1429,7 @@ Precision: 1`}
               </Button>
             </DialogFooter>
           </form>
+          </div>
         </DialogContent>
       </Dialog>
 

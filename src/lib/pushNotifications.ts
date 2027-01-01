@@ -1,6 +1,5 @@
 // src/lib/pushNotifications.ts
-import { supabase } from "@/lib/supabase";
-import { auth } from "@/lib/firebase";
+import { supabase, getAuthUser } from "@/lib/supabase";
 
 // Standard VAPID Public Key for Web Push.
 // Can be customized via VITE_VAPID_PUBLIC_KEY in .env
@@ -130,7 +129,7 @@ export async function subscribeToPush(
       ? btoa(String.fromCharCode.apply(null, Array.from(new Uint8Array(rawAuth))))
       : "";
 
-    const activeUserId = userId || auth.currentUser?.uid || localStorage.getItem("hactiq_auth_uid");
+    const activeUserId = userId || getAuthUser()?.uid || localStorage.getItem("hactiq_auth_uid");
 
     if (activeUserId) {
       // Save subscription in Supabase push_subscriptions table
@@ -179,7 +178,7 @@ export async function unsubscribeFromPush(
       const endpoint = subscription.endpoint;
       await subscription.unsubscribe();
 
-      const activeUserId = userId || auth.currentUser?.uid || localStorage.getItem("hactiq_auth_uid");
+      const activeUserId = userId || getAuthUser()?.uid || localStorage.getItem("hactiq_auth_uid");
       if (activeUserId) {
         await supabase
           .from("push_subscriptions")

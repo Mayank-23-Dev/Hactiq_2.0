@@ -5,10 +5,10 @@
       
       <meta charset="UTF-8" />
       <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-      <title>Hactiq – Free Goal Tracker App &amp; Kanban Boards</title>
-      <meta name="description" content="Hactiq is a free goal tracker app and Kanban workflow manager. Streamline your productivity with a monochrome, distraction-free interface. No signup required." />
+      <title>Hactiq</title>
+      <meta name="description" content="Hactiq — calm desktop goal tracker, daily planner, and Kanban workspace." />
       <meta name="robots" content="noindex, nofollow" />
-      <meta name="theme-color" content="#000000" />
+      <meta name="theme-color" content="#ffffff" />
 
       <!-- Canonical URL -->
       <link id="canonical-link" rel="canonical" href="https://www.hactiq.com/" />
@@ -136,8 +136,6 @@
         (function() {
           try {
             var theme = localStorage.getItem('theme');
-            var supportDarkMode = window.matchMedia('(prefers-color-scheme: dark)').matches === true;
-            if (!theme && supportDarkMode) theme = 'dark';
             if (theme === 'dark') {
               document.documentElement.classList.add('dark');
             } else {

@@ -1,0 +1,18 @@
+{
+  "name": "hactiq-mcp-server",
+  "version": "1.0.0",
+  "description": "Stdio MCP server connecting AI clients (Antigravity, Claude Desktop, Cursor, VS Code) to live Hactiq data in Supabase.",
+  "type": "module",
+  "private": true,
+  "bin": {
+    "hactiq-mcp": "./index.mjs"
+  },
+  "scripts": {
+    "start": "node index.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.12.1",
+    "@supabase/supabase-js": "^2.49.4",
+    "zod": "^3.24.2"
+  }
+}

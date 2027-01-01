@@ -1,221 +1,135 @@
+// src/pages/AuthActionPage.tsx
 import React, { useState, useEffect } from "react";
-import { useSearchParams, useNavigate, Link } from "react-router";
-import { 
-  applyActionCode, 
-  confirmPasswordReset, 
-  verifyPasswordResetCode 
-} from "firebase/auth";
-import { auth } from "../lib/firebase";
-import { Loader2, CheckCircle2, AlertCircle, ShieldAlert } from "lucide-react";
+import { useNavigate, Link } from "react-router";
+import { supabase } from "../lib/supabase";
+import { Loader2, CheckCircle2, AlertCircle } from "lucide-react";
 import { toast } from "sonner";
 
 export default function AuthActionPage() {
-  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
 
-  const mode = searchParams.get("mode");
-  const oobCode = searchParams.get("oobCode");
-
-  const [loading, setLoading] = useState(true);
-  const [success, setSuccess] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  // Password reset specific states
-  const [email, setEmail] = useState<string | null>(null);
+  const [checking, setChecking] = useState(true);
+  const [hasSession, setHasSession] = useState(false);
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [resetLoading, setResetLoading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState(false);
 
   useEffect(() => {
-    if (!oobCode) {
-      setError("Invalid action code or link. Please check your email link again.");
-      setLoading(false);
-      return;
-    }
+    supabase.auth.getSession().then(({ data }) => {
+      setHasSession(Boolean(data.session));
+      setChecking(false);
+    });
+  }, []);
 
-    if (mode === "verifyEmail") {
-      // Process email verification
-      applyActionCode(auth, oobCode)
-        .then(() => {
-          setSuccess("Email Verified — Your account is now active.");
-          setLoading(false);
-          // Auto-redirect to /today after 2 seconds
-          const timer = setTimeout(() => {
-            navigate("/today");
-          }, 2000);
-          return () => clearTimeout(timer);
-        })
-        .catch((err: any) => {
-          setError(err.message || "Failed to verify your email. The link may have expired or been used already.");
-          setLoading(false);
-        });
-    } else if (mode === "resetPassword") {
-      // Verify password reset code and retrieve email
-      verifyPasswordResetCode(auth, oobCode)
-        .then((userEmail) => {
-          setEmail(userEmail);
-          setLoading(false);
-        })
-        .catch((err: any) => {
-          setError(err.message || "Invalid or expired password reset link.");
-          setLoading(false);
-        });
-    } else {
-      setError("Unsupported action mode.");
-      setLoading(false);
-    }
-  }, [mode, oobCode, navigate]);
-
-  const handlePasswordResetSubmit = async (e: React.FormEvent) => {
+  const handleReset = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!oobCode) return;
+    setError(null);
 
     if (newPassword.length < 6) {
-      setError("Password must be at least 6 characters long.");
+      setError("Password must be at least 6 characters.");
       return;
     }
-
     if (newPassword !== confirmPassword) {
       setError("Passwords do not match.");
       return;
     }
 
-    setResetLoading(true);
-    setError(null);
-
+    setSubmitting(true);
     try {
-      await confirmPasswordReset(auth, oobCode, newPassword);
-      toast.success("Password reset successful. Please login with your new password.");
-      navigate("/login");
+      const { error: updateErr } = await supabase.auth.updateUser({
+        password: newPassword,
+      });
+      if (updateErr) throw updateErr;
+      setDone(true);
+      toast.success("Password updated.");
+      setTimeout(() => navigate("/"), 1200);
     } catch (err: any) {
-      setError(err.message || "Failed to reset password. The link may have expired.");
+      setError(err?.message || "Failed to update password.");
     } finally {
-      setResetLoading(false);
+      setSubmitting(false);
     }
   };
 
   return (
-    <div className="relative min-h-screen text-white flex items-center justify-center p-4 overflow-hidden">
-      <div className="fixed inset-0 bg-black -z-20" />
-      {/* Subtle Monochrome Glow */}
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-white/[0.02] rounded-full blur-[140px] pointer-events-none" />
-
-      {/* Card Wrapper */}
-      <div className="relative w-full max-w-md bg-white/[0.02] backdrop-blur-xl border border-white/[0.08] rounded-2xl p-8 shadow-2xl flex flex-col transition-all duration-300 hover:border-white/[0.15]">
-        {/* Header */}
-        <div className="flex flex-col items-center mb-6">
-          <div 
-            onClick={() => navigate("/")} 
-            className="mb-4 flex items-center justify-center w-12 h-12 rounded-xl bg-white/[0.02] border border-white/10 shadow-inner cursor-pointer"
-          >
-            <img src="/logo.png" alt="Hactiq Logo" className="w-8 h-8 object-contain rounded-lg" />
-          </div>
-          <h2 className="text-2xl font-bold tracking-tight text-white">
-            {mode === "verifyEmail" ? "Verify Email" : mode === "resetPassword" ? "Reset Password" : "Account Verification"}
-          </h2>
+    <div className="min-h-screen w-full bg-[#f5f5f5] dark:bg-background flex items-center justify-center p-6 text-foreground">
+      <div className="w-full max-w-[400px] dub-card p-6 space-y-5">
+        <div className="flex items-center gap-2.5">
+          <img src="/logo-mark.png" alt="Hactiq" className="w-7 h-7 object-contain" />
+          <span className="text-[15px] font-semibold">Hactiq</span>
         </div>
 
-        {/* Loading State */}
-        {loading && (
-          <div className="flex flex-col items-center justify-center py-10 gap-3">
-            <Loader2 className="w-8 h-8 animate-spin text-white" />
-            <p className="text-xs text-muted-foreground uppercase tracking-widest font-mono">Processing code...</p>
+        {checking ? (
+          <div className="py-8 flex flex-col items-center gap-2 text-muted-foreground text-[13px]">
+            <Loader2 className="w-5 h-5 animate-spin" />
+            <span>Verifying link...</span>
           </div>
-        )}
-
-        {/* Success Screen */}
-        {!loading && success && (
-          <div className="flex flex-col items-center text-center py-6 space-y-5">
-            <CheckCircle2 className="w-16 h-16 text-emerald-500 animate-in zoom-in duration-300" />
-            <p className="text-sm text-gray-300">{success}</p>
-            {mode === "verifyEmail" ? (
-              <button
-                onClick={() => navigate("/today")}
-                className="w-full mt-2 py-3 bg-white hover:bg-gray-200 text-black text-sm font-semibold rounded-lg transition-all duration-200 cursor-pointer text-center block"
-              >
-                Continue to Dashboard
-              </button>
-            ) : (
-              <button
-                onClick={() => navigate("/login")}
-                className="w-full mt-2 py-3 bg-white hover:bg-gray-200 text-black text-sm font-semibold rounded-lg transition-all duration-200 cursor-pointer text-center block"
-              >
-                Go to Login
-              </button>
-            )}
+        ) : done ? (
+          <div className="py-4 text-center space-y-2">
+            <CheckCircle2 className="w-8 h-8 text-[#16a34a] mx-auto" />
+            <h1 className="text-[20px] font-semibold">Password updated</h1>
+            <p className="text-[13px] text-muted-foreground">Redirecting to your workspace...</p>
           </div>
-        )}
-
-        {/* Error Screen */}
-        {!loading && !success && error && (
-          <div className="flex flex-col items-center text-center py-6 space-y-5">
-            <ShieldAlert className="w-16 h-16 text-red-500 animate-in zoom-in duration-300" />
-            <div className="p-3 bg-red-500/10 border border-red-500/20 text-red-200 text-xs rounded-lg flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0 text-red-400" />
-              <span>{error}</span>
+        ) : !hasSession ? (
+          <div className="space-y-4">
+            <div className="flex items-start gap-2 p-3 rounded-[8px] bg-red-50 border border-red-200 text-red-700 text-[13px]">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>This link is invalid or has expired. Please request a new one.</span>
             </div>
-            {mode === "verifyEmail" ? (
-              <Link
-                to="/register"
-                className="w-full mt-2 py-3 bg-white hover:bg-gray-200 text-black text-sm font-semibold rounded-lg transition-all duration-200 cursor-pointer text-center block"
-              >
-                Try signing up again
-              </Link>
-            ) : (
-              <Link
-                to="/login"
-                className="w-full mt-2 py-3 bg-white hover:bg-gray-200 text-black text-sm font-semibold rounded-lg transition-all duration-200 cursor-pointer text-center block"
-              >
-                Back to Login
-              </Link>
-            )}
+            <Link
+              to="/login"
+              className="w-full h-10 rounded-[8px] bg-[#0a0a0a] text-white text-[14px] font-medium flex items-center justify-center"
+            >
+              Back to Sign In
+            </Link>
           </div>
-        )}
-
-        {/* Password Reset Form */}
-        {!loading && !success && !error && mode === "resetPassword" && email && (
-          <form onSubmit={handlePasswordResetSubmit} className="space-y-4">
-            <div className="text-xs text-gray-400 mb-4 text-center">
-              Resetting password for <span className="text-white font-medium">{email}</span>
-            </div>
-
+        ) : (
+          <form onSubmit={handleReset} className="space-y-4">
             <div>
-              <label className="block text-xs font-semibold text-gray-400 uppercase tracking-wider mb-1.5">
-                New Password
-              </label>
+              <h1 className="text-[20px] font-semibold text-foreground">Set new password</h1>
+              <p className="text-[13px] text-muted-foreground mt-1">
+                Choose a new password for your Hactiq account.
+              </p>
+            </div>
+
+            {error && (
+              <div className="p-3 rounded-[8px] bg-red-50 border border-red-200 text-red-700 text-[13px]">
+                {error}
+              </div>
+            )}
+
+            <div className="space-y-1.5">
+              <label className="text-[12px] font-medium">New password</label>
               <input
                 type="password"
                 required
-                disabled={resetLoading}
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
-                placeholder="At least 6 characters"
-                className="w-full px-3 py-2 bg-white/[0.02] border border-white/10 rounded-lg text-sm text-white placeholder-gray-700 focus:outline-none focus:border-white focus:ring-1 focus:ring-white transition-all"
+                placeholder="••••••••"
+                className="w-full h-10 px-3 rounded-[6px] bg-card border border-[#0a0a0a] dark:border-border text-[14px]"
               />
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-gray-400 uppercase tracking-wider mb-1.5">
-                Confirm New Password
-              </label>
+            <div className="space-y-1.5">
+              <label className="text-[12px] font-medium">Confirm password</label>
               <input
                 type="password"
                 required
-                disabled={resetLoading}
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="Confirm password"
-                className="w-full px-3 py-2 bg-white/[0.02] border border-white/10 rounded-lg text-sm text-white placeholder-gray-700 focus:outline-none focus:border-white focus:ring-1 focus:ring-white transition-all"
+                placeholder="••••••••"
+                className="w-full h-10 px-3 rounded-[6px] bg-card border border-[#0a0a0a] dark:border-border text-[14px]"
               />
             </div>
 
             <button
               type="submit"
-              disabled={resetLoading || !newPassword || !confirmPassword}
-              className="w-full mt-2 py-3 bg-white hover:bg-gray-200 disabled:bg-white/50 disabled:cursor-not-allowed text-black text-sm font-semibold rounded-lg flex items-center justify-center gap-2 transition-all duration-200 cursor-pointer"
+              disabled={submitting}
+              className="w-full h-10 rounded-[8px] bg-[#0a0a0a] hover:bg-[#171717] text-white text-[14px] font-medium flex items-center justify-center gap-2 cursor-pointer"
             >
-              {resetLoading && <Loader2 className="w-4 h-4 animate-spin" />}
-              <span>Reset Password</span>
+              {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
+              Update password
             </button>
           </form>
         )}

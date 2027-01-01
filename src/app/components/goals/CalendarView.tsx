@@ -148,38 +148,47 @@ export function CalendarView() {
   const modalProgress = calculateGoalProgress(dayGoals);
 
   return (
-    <Layout title="Goal Calendar">
-      <div className="p-6 max-w-7xl mx-auto space-y-6">
+    <Layout title="Calendar">
+      <div className="max-w-[1160px] mx-auto px-5 sm:px-8 py-7 space-y-6">
         {/* Header Controls */}
-        <div className="flex flex-col md:flex-row justify-between items-center gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h1 className="text-3xl font-extrabold text-foreground">Goal Calendar</h1>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              Priority-weighted completion map across all tracked daily goals.
+            <h1 className="font-display-heading text-[28px] leading-[1.15] text-foreground">
+              Calendar
+            </h1>
+            <p className="text-[13px] text-muted-foreground mt-1">
+              Daily goal completion map across the last 13 months.
             </p>
           </div>
-          <div className="flex items-center space-x-2">
+          <div className="flex items-center gap-2">
+            <div className="inline-flex items-center h-8 rounded-[8px] border border-border bg-card overflow-hidden">
+              <button
+                type="button"
+                onClick={prevMonth}
+                disabled={isAtMinMonth}
+                className={`h-full px-2.5 border-r border-border transition-colors ${
+                  isAtMinMonth ? "opacity-30 cursor-not-allowed" : "text-muted-foreground hover:text-foreground hover:bg-muted cursor-pointer"
+                }`}
+                title={isAtMinMonth ? "13-month data retention limit reached" : "Previous month"}
+              >
+                <ChevronLeft size={14} strokeWidth={1.6} />
+              </button>
+              <span className="px-4 text-[12px] font-mono font-medium text-foreground min-w-[140px] text-center">
+                {format(currentDate, "MMMM yyyy")}
+              </span>
+              <button
+                type="button"
+                onClick={nextMonth}
+                className="h-full px-2.5 border-l border-border text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
+                title="Next month"
+              >
+                <ChevronRight size={14} strokeWidth={1.6} />
+              </button>
+            </div>
             <button
-              onClick={prevMonth}
-              disabled={isAtMinMonth}
-              className={`p-2 rounded-full transition ${
-                isAtMinMonth ? "opacity-30 cursor-not-allowed" : "hover:bg-accent cursor-pointer"
-              }`}
-              title={isAtMinMonth ? "13-month data retention limit reached" : "Previous Month"}
-            >
-              <ChevronLeft size={20} />
-            </button>
-            <h2 className="text-xl font-bold w-48 text-center">{format(currentDate, "MMMM yyyy")}</h2>
-            <button
-              onClick={nextMonth}
-              className="p-2 hover:bg-accent rounded-full transition cursor-pointer"
-              title="Next Month"
-            >
-              <ChevronRight size={20} />
-            </button>
-            <button
+              type="button"
               onClick={goToToday}
-              className="ml-4 bg-secondary hover:bg-secondary/80 text-secondary-foreground font-semibold py-1.5 px-4 rounded-lg transition text-sm cursor-pointer"
+              className="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-muted text-[12px] font-medium text-foreground transition-colors cursor-pointer"
             >
               Today
             </button>
@@ -187,12 +196,12 @@ export function CalendarView() {
         </div>
 
         {/* Calendar Grid */}
-        <div className="bg-card rounded-xl shadow-sm border border-border overflow-hidden">
-          <div className="grid grid-cols-7 bg-accent/50 border-b border-border">
+        <div className="dub-card overflow-hidden">
+          <div className="grid grid-cols-7 border-b border-border bg-muted/30">
             {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map(day => (
               <div
                 key={day}
-                className="py-3 text-center text-xs font-bold text-muted-foreground uppercase tracking-wider"
+                className="py-2.5 text-center text-[11px] font-mono font-medium text-muted-foreground uppercase tracking-wider"
               >
                 <span className="hidden sm:inline">{day}</span>
                 <span className="sm:hidden">{day.substring(0, 1)}</span>
@@ -205,24 +214,29 @@ export function CalendarView() {
               const dGoals = getDayGoals(day);
               const isCurrentMonth = isSameMonth(day, monthStart);
               const isDayToday = isToday(day);
-
               const progress = calculateGoalProgress(dGoals);
-              const dayStyle = getCalendarDayStyle(progress.percentage, dGoals.length > 0);
+
+              let cellTint = "";
+              if (dGoals.length > 0) {
+                if (progress.percentage >= 80) cellTint = "bg-[#16a34a]/[0.14]";
+                else if (progress.percentage >= 50) cellTint = "bg-[#16a34a]/[0.07]";
+                else cellTint = "bg-[#ef4444]/[0.07]";
+              }
 
               return (
-                <div
+                <button
+                  type="button"
                   key={idx}
                   onClick={() => setSelectedDay(dStr)}
-                  style={dayStyle}
-                  className={`h-16 sm:h-32 border-r border-b border-border p-1.5 sm:p-2 cursor-pointer hover:brightness-110 transition relative ${
+                  className={`h-16 sm:h-24 text-left border-r border-b border-border [&:nth-child(7n)]:border-r-0 p-2 sm:p-2.5 cursor-pointer hover:bg-muted/40 transition-colors flex flex-col justify-between ${cellTint} ${
                     !isCurrentMonth ? "opacity-30" : ""
                   }`}
                 >
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between w-full">
                     <span
-                      className={`text-xs sm:text-sm font-bold w-6 h-6 sm:w-7 sm:h-7 flex items-center justify-center rounded-full ${
+                      className={`text-[12px] font-mono tabular-nums w-6 h-6 flex items-center justify-center rounded-full ${
                         isDayToday
-                          ? "bg-primary text-primary-foreground shadow-sm ring-2 ring-primary/40"
+                          ? "bg-[#2563eb] text-white font-medium"
                           : "text-foreground"
                       }`}
                     >
@@ -231,10 +245,8 @@ export function CalendarView() {
 
                     {dGoals.length > 0 && (
                       <span
-                        className={`text-[9px] sm:text-[10px] font-bold px-1.5 py-0.5 rounded ${
-                          progress.percentage >= 50
-                            ? "text-emerald-300 bg-emerald-950/70 border border-emerald-500/30"
-                            : "text-red-300 bg-red-950/70 border border-red-500/30"
+                        className={`text-[10px] font-mono tabular-nums ${
+                          progress.percentage >= 50 ? "text-[#16a34a]" : "text-muted-foreground"
                         }`}
                       >
                         {progress.percentage}%
@@ -243,84 +255,39 @@ export function CalendarView() {
                   </div>
 
                   {dGoals.length > 0 && (
-                    <div className="mt-1 sm:mt-2 text-[9px] sm:text-[10px] font-medium text-muted-foreground hidden sm:flex items-center justify-between">
-                      <span>{dGoals.length} Goals</span>
-                      <span className="opacity-80 font-mono text-[9px]">
-                        {progress.earnedPoints}/{progress.totalPoints} pts
+                    <div className="hidden sm:flex items-center justify-between w-full">
+                      <div className="flex gap-1 flex-wrap">
+                        {dGoals.slice(0, 6).map(g => (
+                          <span
+                            key={g.id}
+                            className={`w-1.5 h-1.5 rounded-full ${
+                              g.completed ? "bg-[#16a34a]" : "bg-muted-foreground/40"
+                            }`}
+                          />
+                        ))}
+                      </div>
+                      <span className="text-[10px] font-mono text-muted-foreground tabular-nums">
+                        {progress.completedCount}/{dGoals.length}
                       </span>
                     </div>
                   )}
-
-                  <div className="mt-1 flex gap-0.5 flex-wrap">
-                    {dGoals.map(g => (
-                      <div
-                        key={g.id}
-                        className={`w-1.5 h-1.5 rounded-full ${
-                          g.completed ? "bg-emerald-500" : "bg-red-500"
-                        }`}
-                        title={`${g.title} (${g.priority || "medium"} priority - ${getPriorityWeight(
-                          g.priority
-                        )} pts): ${g.completed ? "Completed" : "Pending"}`}
-                      />
-                    ))}
-                  </div>
-                </div>
+                </button>
               );
             })}
           </div>
         </div>
 
-        {/* Legend: Shading Scale & Priority Weights */}
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-4 rounded-xl border border-border bg-card/60 text-xs text-muted-foreground shadow-xs">
-          {/* Priority Weights */}
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="font-semibold text-foreground">Priority Weights:</span>
-            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-red-500/10 text-red-500 font-semibold border border-red-500/20">
-              High (3 pts)
+        {/* Quiet inline legend */}
+        <div className="flex flex-wrap items-center justify-between gap-3 text-[11px] text-muted-foreground px-0.5">
+          <div className="flex items-center gap-4">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-[#16a34a]" /> Completed
             </span>
-            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-500 font-semibold border border-amber-500/20">
-              Medium (2 pts)
-            </span>
-            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-blue-500/10 text-blue-500 font-semibold border border-blue-500/20">
-              Low (1 pt)
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-muted-foreground/40" /> Pending
             </span>
           </div>
-
-          {/* Shading Scale */}
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="font-semibold text-foreground mr-1">Completion Shading:</span>
-            <span className="flex items-center gap-1" title="0% Completed (Dark Red)">
-              <span
-                className="w-3.5 h-3.5 rounded border border-red-700"
-                style={{ backgroundColor: "rgba(220, 38, 38, 0.48)" }}
-              />
-              <span className="text-[11px]">0% (Dark Red)</span>
-            </span>
-            <span className="opacity-40">➔</span>
-            <span className="flex items-center gap-1" title="&lt;50% Completed (Light Red)">
-              <span
-                className="w-3.5 h-3.5 rounded border border-red-500/40"
-                style={{ backgroundColor: "rgba(220, 38, 38, 0.16)" }}
-              />
-              <span className="text-[11px]">&lt;50%</span>
-            </span>
-            <span className="opacity-40">|</span>
-            <span className="flex items-center gap-1" title="50% Completed (Light Green)">
-              <span
-                className="w-3.5 h-3.5 rounded border border-emerald-500/40"
-                style={{ backgroundColor: "rgba(16, 185, 129, 0.14)" }}
-              />
-              <span className="text-[11px]">50% (Light Green)</span>
-            </span>
-            <span className="opacity-40">➔</span>
-            <span className="flex items-center gap-1" title="100% Completed (Darkest Green)">
-              <span
-                className="w-3.5 h-3.5 rounded border border-emerald-500"
-                style={{ backgroundColor: "rgba(16, 185, 129, 0.53)" }}
-              />
-              <span className="text-[11px]">100% (Dark Green)</span>
-            </span>
-          </div>
+          <span className="font-mono">Weighted: High 3pt · Medium 2pt · Low 1pt</span>
         </div>
       </div>
 
@@ -328,110 +295,78 @@ export function CalendarView() {
       {selectedDay &&
         createPortal(
           <div
-            className="fixed inset-0 bg-black/60 backdrop-blur-xs z-[100] flex items-center justify-center p-4 animate-fade-in"
+            className="fixed inset-0 bg-black/40 backdrop-blur-[2px] z-[100] flex items-center justify-center p-4"
             onClick={() => setSelectedDay(null)}
           >
             <div
-              className="bg-card rounded-xl shadow-2xl max-w-lg w-full p-6 border border-border"
+              className="dub-card shadow-2xl max-w-md w-full overflow-hidden"
               onClick={e => e.stopPropagation()}
             >
-              <div className="flex justify-between items-center mb-6">
+              <div className="px-5 py-4 border-b border-border flex items-center justify-between">
                 <div>
-                  <h2 className="text-2xl font-bold">
-                    {format(parseISO(selectedDay), "EEEE, MMMM do")}
+                  <h2 className="text-[15px] font-medium text-foreground">
+                    {format(parseISO(selectedDay), "EEEE, MMMM d")}
                   </h2>
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    Day summary and goal completion metrics
+                  <p className="text-[12px] font-mono text-muted-foreground mt-0.5">
+                    {dayGoals.length === 0
+                      ? "No goals logged"
+                      : `${modalProgress.completedCount}/${dayGoals.length} done · ${modalProgress.percentage}%`}
                   </p>
                 </div>
                 <button
+                  type="button"
                   onClick={() => setSelectedDay(null)}
-                  className="text-muted-foreground hover:text-foreground transition cursor-pointer p-1"
+                  className="p-1.5 rounded-[6px] text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
                 >
-                  <X size={20} />
+                  <X size={16} strokeWidth={1.6} />
                 </button>
               </div>
 
-              <div className="bg-accent/40 p-4 rounded-xl mb-6 flex justify-between border border-border/60">
-                <div>
-                  <span className="text-xs uppercase font-bold text-muted-foreground">Mood</span>
-                  <div className="font-semibold text-sm mt-0.5">{dayMeta?.mood || "N/A"}</div>
-                </div>
-                <div>
-                  <span className="text-xs uppercase font-bold text-muted-foreground">Energy</span>
-                  <div className="font-semibold text-sm mt-0.5">{dayMeta?.energy || "N/A"}</div>
-                </div>
-                <div>
-                  <span className="text-xs uppercase font-bold text-muted-foreground">
-                    Weighted Score
-                  </span>
-                  <div
-                    className={`font-bold text-sm mt-0.5 ${
-                      modalProgress.percentage >= 50 ? "text-emerald-500" : "text-red-500"
-                    }`}
-                  >
-                    {modalProgress.percentage}% ({modalProgress.earnedPoints}/
-                    {modalProgress.totalPoints} pts)
-                  </div>
-                </div>
-              </div>
-
-              <div className="space-y-3 mb-6 max-h-[300px] overflow-y-auto pr-1">
-                <div className="flex items-center justify-between">
-                  <h3 className="font-bold text-xs text-muted-foreground uppercase tracking-wider">
-                    Goals ({dayGoals.length})
-                  </h3>
-                  <span className="text-[11px] text-muted-foreground">
-                    {modalProgress.completedCount} completed
-                  </span>
-                </div>
+              <div className="max-h-[320px] overflow-y-auto divide-y divide-border">
                 {dayGoals.length === 0 ? (
-                  <p className="text-muted-foreground italic text-sm">No goals logged for this day.</p>
+                  <p className="text-[13px] text-muted-foreground py-10 text-center">
+                    No goals logged for this day.
+                  </p>
                 ) : (
                   dayGoals.map(g => (
                     <div
                       key={g.id}
-                      className="flex items-center justify-between p-2.5 border border-border rounded-lg bg-background group hover:border-primary/30 transition"
+                      className="px-5 py-3 flex items-center justify-between gap-3 group hover:bg-muted/30 transition-colors"
                     >
-                      <div className="flex items-center gap-2.5 min-w-0 mr-2">
+                      <div className="flex items-center gap-2.5 min-w-0">
                         <button
+                          type="button"
                           onClick={() => toggleGoal(g.id)}
-                          className="text-primary hover:scale-110 transition shrink-0 cursor-pointer"
+                          className="shrink-0 cursor-pointer"
                           title={g.completed ? "Mark incomplete" : "Mark complete"}
                         >
                           {g.completed ? (
-                            <CheckCircle2 size={18} className="text-emerald-500" />
+                            <CheckCircle2 size={16} className="text-[#16a34a]" strokeWidth={1.7} />
                           ) : (
                             <Circle
-                              size={18}
+                              size={16}
                               className="text-muted-foreground hover:text-foreground"
+                              strokeWidth={1.6}
                             />
                           )}
                         </button>
                         <span
-                          className={`truncate text-sm ${
-                            g.completed ? "line-through text-muted-foreground" : "font-medium"
+                          className={`truncate text-[13px] ${
+                            g.completed ? "line-through text-muted-foreground" : "text-foreground"
                           }`}
                         >
                           {g.title}
                         </span>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
-                        <span
-                          className="text-[10px] px-2 py-0.5 rounded font-mono font-bold bg-muted text-foreground border border-border"
-                          title={`Priority: ${g.priority || "medium"} (${getPriorityWeight(
-                            g.priority
-                          )} points)`}
-                        >
-                          +{getPriorityWeight(g.priority)} pts
-                        </span>
                         <PriorityBadge priorityId={g.priority} customConfig={customConfig} />
                         <button
+                          type="button"
                           onClick={() => handleEditGoalClick(g)}
-                          className="p-1.5 text-muted-foreground hover:bg-accent rounded-md md:opacity-0 md:group-hover:opacity-100 transition-opacity cursor-pointer"
+                          className="p-1 text-muted-foreground hover:text-foreground hover:bg-muted rounded-[6px] opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
                           title="Edit Goal"
                         >
-                          <Edit2 size={14} />
+                          <Edit2 size={13} strokeWidth={1.6} />
                         </button>
                       </div>
                     </div>
@@ -439,10 +374,11 @@ export function CalendarView() {
                 )}
               </div>
 
-              <div className="pt-4 border-t border-border">
+              <div className="px-5 py-3 border-t border-border flex justify-end">
                 <button
+                  type="button"
                   onClick={() => setSelectedDay(null)}
-                  className="w-full bg-primary text-primary-foreground font-bold py-2.5 rounded-lg transition hover:bg-primary/90 cursor-pointer text-sm"
+                  className="h-8 px-4 rounded-[8px] border border-border bg-card hover:bg-muted text-[12px] font-medium text-foreground transition-colors cursor-pointer"
                 >
                   Close
                 </button>

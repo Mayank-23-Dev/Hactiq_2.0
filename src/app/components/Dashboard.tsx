@@ -1,16 +1,23 @@
 // src/app/components/Dashboard.tsx
 import { useState } from "react";
-import { createPortal } from "react-dom";
 import { useNavigate, Link } from "react-router";
-import { 
-  Plus, MoreHorizontal, Calendar, CheckSquare, Trash2, X, 
-  Flame, ListChecks, CheckCircle, Circle, Repeat, Sparkles, Check,
-  Users, User, Eye, ArrowLeft, ChevronDown
+import {
+  Plus,
+  Trash2,
+  X,
+  Check,
+  Flame,
+  Kanban,
+  Target,
+  ArrowRight,
+  Sparkles,
+  CheckSquare,
+  ListChecks,
 } from "lucide-react";
 import { toast } from "sonner";
-import { useApp, getLocalDateString } from "../store";
+import { format, subDays } from "date-fns";
+import { useApp } from "../store";
 import { Layout } from "./Layout";
-import { subDays, format } from "date-fns";
 import { calculateCurrentStreak } from "../../lib/stats-helper";
 import {
   Dialog,
@@ -19,217 +26,139 @@ import {
   DialogTitle,
   DialogFooter,
 } from "@/components/ui/dialog";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "./ui/dropdown-menu";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 
-const COLORS = [
-  "#5B4BFF", "#ec4899", "#f59e0b", "#10b981", "#3b82f6", "#8b5cf6", "#ef4444", "#14b8a6",
+const BOARD_COLORS = [
+  "#2563eb",
+  "#16a34a",
+  "#ea580c",
+  "#7c3aed",
+  "#0a0a0a",
+  "#525252",
 ];
 
-function hexToRgb(hex: string): string {
-  let c = hex.substring(1);
-  if (c.length === 3) {
-    c = c[0] + c[0] + c[1] + c[1] + c[2] + c[2];
-  }
-  const num = parseInt(c, 16);
-  return `${(num >> 16) & 255}, ${(num >> 8) & 255}, ${num & 255}`;
-}
-
 export function Dashboard() {
-  const { 
-    boards, columns, tasks, createBoard, deleteBoard, 
-    userProfile, isLoadingData, goals, streakGoals, checklists, dailyMetadata, customConfig,
-    viewingFriendDashboard, friendDashboardData, isLoadingFriendDashboard,
-    sharedWithMeDashboards, switchToFriendDashboard, switchToPersonalDashboard
+  const {
+    boards,
+    tasks,
+    createBoard,
+    deleteBoard,
+    userProfile,
+    isLoadingData,
+    goals,
+    addGoal,
+    toggleGoal,
+    streakGoals,
+    checklists,
+    viewingFriendDashboard,
+    friendDashboardData,
+    isLoadingFriendDashboard,
   } = useApp();
   const navigate = useNavigate();
-  const [showCreate, setShowCreate] = useState(false);
-  const [newName, setNewName] = useState("");
-  const [newDesc, setNewDesc] = useState("");
-  const [newColor, setNewColor] = useState(COLORS[0]);
+
+  const [showCreateBoard, setShowCreateBoard] = useState(false);
+  const [newBoardName, setNewBoardName] = useState("");
+  const [newBoardDesc, setNewBoardDesc] = useState("");
+  const [newBoardColor, setNewBoardColor] = useState(BOARD_COLORS[0]);
+
+  const [quickGoalTitle, setQuickGoalTitle] = useState("");
+  const [bannerDismissed, setBannerDismissed] = useState(
+    () => localStorage.getItem("hactiq_home_banner_dismissed") === "true"
+  );
 
   const isFriendView = Boolean(viewingFriendDashboard);
-  const activeProfile = isFriendView && friendDashboardData?.ownerProfile 
-    ? friendDashboardData.ownerProfile 
-    : isFriendView && viewingFriendDashboard 
-      ? { name: viewingFriendDashboard.ownerName, email: viewingFriendDashboard.ownerEmail, avatar: viewingFriendDashboard.ownerAvatar || "FR", bio: "Hactiq User", avatarUrl: "" }
+  const activeProfile =
+    isFriendView && friendDashboardData?.ownerProfile
+      ? friendDashboardData.ownerProfile
+      : isFriendView && viewingFriendDashboard
+      ? { name: viewingFriendDashboard.ownerName }
       : userProfile;
 
-  const activeBoards = isFriendView ? (friendDashboardData?.boards || []) : boards;
-  const activeColumns = isFriendView ? (friendDashboardData?.columns || []) : columns;
-  const activeTasks = isFriendView ? (friendDashboardData?.tasks || []) : tasks;
-  const activeGoals = isFriendView ? (friendDashboardData?.goals || []) : (goals || []);
-  const activeStreakGoals = isFriendView ? (friendDashboardData?.streakGoals || []) : (streakGoals || []);
-  const activeChecklists = isFriendView ? (friendDashboardData?.checklists || []) : (checklists || []);
+  const activeBoards = isFriendView ? friendDashboardData?.boards || [] : boards;
+  const activeTasks = isFriendView ? friendDashboardData?.tasks || [] : tasks;
+  const activeGoals = isFriendView ? friendDashboardData?.goals || [] : goals || [];
+  const activeStreakGoals = isFriendView
+    ? friendDashboardData?.streakGoals || []
+    : streakGoals || [];
+  const activeChecklists = isFriendView
+    ? friendDashboardData?.checklists || []
+    : checklists || [];
 
-  const handleCreate = () => {
+  const firstName = (activeProfile?.name || "there").split(" ")[0];
+  const todayStr = format(new Date(), "yyyy-MM-dd");
+  const formattedDate = format(new Date(), "EEEE, MMM d");
+
+  const todayGoals = activeGoals.filter((g) => g && g.date === todayStr);
+  const completedToday = todayGoals.filter((g) => g.completed).length;
+  const totalCompleted = activeGoals.filter((g) => g && g.completed).length;
+  const activeHabits = activeStreakGoals.filter((s) => s && s.active);
+  const currentStreak = calculateCurrentStreak(activeGoals);
+
+  const last7Limit = format(subDays(new Date(), 7), "yyyy-MM-dd");
+  const last7Goals = activeGoals.filter((g) => g && g.date && g.date >= last7Limit);
+  const last7Done = last7Goals.filter((g) => g.completed).length;
+  const weeklyRate = last7Goals.length > 0 ? Math.round((last7Done / last7Goals.length) * 100) : 0;
+
+  const handleQuickAddGoal = (e: React.FormEvent) => {
+    e.preventDefault();
     if (isFriendView) {
-      toast.error("Cannot create boards while viewing friend's dashboard.");
+      toast.error("Cannot add goals in read-only friend view.");
       return;
     }
-    if (!newName.trim()) return;
-    createBoard(newName.trim(), newDesc.trim(), newColor);
-    toast.success(`Board "${newName}" created`);
-    setNewName("");
-    setNewDesc("");
-    setNewColor(COLORS[0]);
-    setShowCreate(false);
+    const title = quickGoalTitle.trim();
+    if (!title) return;
+    addGoal({
+      title,
+      category: "Personal",
+      priority: "medium",
+      completed: false,
+      date: todayStr,
+      notes: "",
+      status: "todo",
+    });
+    setQuickGoalTitle("");
+    toast.success("Goal added to Today");
   };
 
-  const handleDelete = (e: React.MouseEvent, id: string, name: string) => {
-    e.stopPropagation();
+  const handleCreateBoard = () => {
     if (isFriendView) {
-      toast.error("Cannot delete boards while viewing friend's dashboard.");
+      toast.error("Cannot create boards in read-only friend view.");
       return;
     }
+    if (!newBoardName.trim()) return;
+    createBoard(newBoardName.trim(), newBoardDesc.trim(), newBoardColor);
+    toast.success(`Board "${newBoardName.trim()}" created`);
+    setNewBoardName("");
+    setNewBoardDesc("");
+    setNewBoardColor(BOARD_COLORS[0]);
+    setShowCreateBoard(false);
+  };
+
+  const handleDeleteBoard = (e: React.MouseEvent, id: string, name: string) => {
+    e.stopPropagation();
+    if (isFriendView) return;
     deleteBoard(id);
     toast.success(`Board "${name}" deleted`);
   };
 
-  const getTaskCount = (boardId: string) => activeTasks.filter(t => t && t.boardId === boardId).length;
+  const hasCachedContent =
+    activeBoards.length > 0 || activeGoals.length > 0 || activeChecklists.length > 0;
 
-  const getGreeting = () => {
-    const hr = new Date().getHours();
-    if (hr < 12) return "Good morning";
-    if (hr < 17) return "Good afternoon";
-    return "Good evening";
-  };
-
-  // --- STATS CALCULATIONS ---
-  const todayStr = format(new Date(), "yyyy-MM-dd");
-  const todayGoals = (activeGoals || []).filter(g => g && g.date === todayStr);
-  const totalTasksCount = todayGoals.length;
-  const completedTasksCount = todayGoals.filter(g => g && g.completed).length;
-  const taskProgressPercentage = totalTasksCount > 0 ? Math.round((completedTasksCount / totalTasksCount) * 100) : 0;
-  const displayTasks = todayGoals.slice(0, 3);
-
-  const activeHabits = (activeStreakGoals || []).filter(s => s && s.active);
-  
-  const getHabitProgress = (habitId: string) => {
-    const habitGoals = (activeGoals || []).filter(g => g && g.streakId === habitId);
-    const completed = habitGoals.filter(g => g.completed).length;
-    const total = habitGoals.length;
-    const percentage = total > 0 ? Math.round((completed / total) * 100) : 0;
-    return { completed, total, percentage };
-  };
-
-  const getLast7DaysHabitStatus = (habitId: string) => {
-    const status = [];
-    const habit = activeStreakGoals.find(sg => sg && sg.id === habitId);
-    if (!habit) return [];
-    
-    for (let i = 6; i >= 0; i--) {
-      const d = subDays(new Date(), i);
-      const dStr = format(d, "yyyy-MM-dd");
-      const dayLabel = format(d, "EEEEE");
-      
-      const dayOfWeek = d.getDay();
-      let scheduled = false;
-      if (habit.frequency === "daily") scheduled = true;
-      else if (habit.frequency === "weekdays") scheduled = dayOfWeek >= 1 && dayOfWeek <= 5;
-      else if (habit.frequency === "weekends") scheduled = dayOfWeek === 0 || dayOfWeek === 6;
-      else if (habit.frequency === "custom" && habit.customDays) scheduled = habit.customDays.includes(dayOfWeek);
-      
-      const dayGoal = (activeGoals || []).find(g => g && g.streakId === habitId && g.date === dStr);
-      const completed = dayGoal ? dayGoal.completed : false;
-      
-      status.push({
-        dayLabel,
-        scheduled: scheduled || !!dayGoal,
-        completed
-      });
-    }
-    return status;
-  };
-
-  const currentStreak = calculateCurrentStreak(activeGoals || []);
-
-  const last7DaysLimit = format(subDays(new Date(), 7), "yyyy-MM-dd");
-  const last7DaysGoals = (activeGoals || []).filter(g => g && g.date && g.date >= last7DaysLimit);
-  const completedLast7 = last7DaysGoals.filter(g => g.completed).length;
-  const weeklyCompletionRate = last7DaysGoals.length > 0 ? Math.round((completedLast7 / last7DaysGoals.length) * 100) : 0;
-
-  const topCategoryName = (() => {
-    const categoryCounts: Record<string, number> = {};
-    (activeGoals || []).filter(g => g && g.completed && g.category).forEach(g => {
-      categoryCounts[g.category] = (categoryCounts[g.category] || 0) + 1;
-    });
-    let topCat = "None";
-    let maxCount = 0;
-    Object.keys(categoryCounts).forEach(cat => {
-      if (categoryCounts[cat] > maxCount) {
-        maxCount = categoryCounts[cat];
-        topCat = cat;
-      }
-    });
-    return topCat;
-  })();
-
-  const coachingAdvice = (() => {
-    if (currentStreak >= 3) {
-      return `Excellent job! You are on a ${currentStreak}-day streak. Keep your momentum going!`;
-    }
-    if (weeklyCompletionRate > 80) {
-      return `You completed ${weeklyCompletionRate}% of your goals this week. Try scheduling a high-priority session tomorrow.`;
-    }
-    if (todayGoals.length > 0 && completedTasksCount === todayGoals.length) {
-      return "100% of today's targets achieved! Take some time to reflect and review.";
-    }
-    return "Consistency is key. Start tomorrow with a quick win (low priority) to build immediate focus.";
-  })();
-
-  const sortedChecklists = [...(activeChecklists || [])]
-    .sort((a, b) => (a.dueDate || "").localeCompare(b.dueDate || ""))
-    .slice(0, 3);
-
-  if (isLoadingData || isLoadingFriendDashboard) {
+  if ((isLoadingData && !hasCachedContent) || isLoadingFriendDashboard) {
     return (
-      <Layout title={isFriendView ? `${activeProfile?.name || "Friend"}'s Dashboard` : "Dashboard"}>
-        <div className="p-4 sm:p-6 w-full max-w-full lg:px-8 xl:max-w-[1600px] mx-auto h-[calc(100vh-4rem)] flex flex-col gap-6 overflow-y-auto">
-          {/* Welcome Banner Skeleton */}
-          <div className="bg-card border border-border p-6 sm:p-8 rounded-2xl shadow-sm shrink-0 animate-pulse">
-            <div className="h-4 bg-muted rounded w-24 mb-4" />
-            <div className="h-8 bg-muted rounded w-64 mb-3" />
-            <div className="h-4 bg-muted rounded w-96" />
+      <Layout title="Home">
+        <div className="max-w-[1200px] mx-auto px-5 sm:px-8 py-8 grid grid-cols-1 lg:grid-cols-[1fr_280px] gap-6">
+          <div className="space-y-5">
+            <div className="h-9 w-64 bg-muted rounded-[8px] animate-pulse" />
+            <div className="h-24 w-full bg-muted rounded-[12px] animate-pulse" />
+            <div className="h-72 w-full bg-muted rounded-[12px] animate-pulse" />
           </div>
-
-          {/* Widgets Grid Skeleton */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {[1, 2, 3, 4].map(i => (
-              <div key={i} className="bg-card border border-border rounded-2xl p-6 min-h-[300px] shadow-xl animate-pulse flex flex-col justify-between">
-                <div className="flex justify-between items-center mb-6">
-                  <div className="h-4 bg-muted rounded w-32" />
-                  <div className="h-3 bg-muted rounded w-12" />
-                </div>
-                <div className="grid grid-cols-12 gap-5 flex-grow">
-                  <div className="col-span-5 bg-muted/10 border border-border/30 rounded-2xl p-4 flex flex-col justify-between">
-                    <div className="space-y-2">
-                      <div className="h-3 bg-muted rounded w-20" />
-                      <div className="h-6 bg-muted rounded w-16" />
-                      <div className="h-3 bg-muted rounded w-24" />
-                    </div>
-                    <div className="h-10 bg-muted rounded w-full mt-4" />
-                  </div>
-                  <div className="col-span-7 space-y-4">
-                    <div className="h-3 bg-muted rounded w-24" />
-                    <div className="space-y-2">
-                      <div className="h-10 bg-muted rounded w-full" />
-                      <div className="h-10 bg-muted rounded w-full" />
-                    </div>
-                  </div>
-                </div>
-              </div>
-            ))}
+          <div className="space-y-4">
+            <div className="h-44 bg-muted rounded-[12px] animate-pulse" />
+            <div className="h-32 bg-muted rounded-[12px] animate-pulse" />
           </div>
         </div>
       </Layout>
@@ -237,730 +166,426 @@ export function Dashboard() {
   }
 
   return (
-    <Layout title={isFriendView ? `${activeProfile?.name || "Friend"}'s Dashboard` : "Dashboard"}>
-      <div className="p-8 max-w-7xl mx-auto space-y-8 animate-in fade-in duration-300">
-        {/* Welcome Block / Premium Hero Banner */}
-        <div className="relative overflow-hidden rounded-3xl border border-primary/10 bg-linear-to-r from-primary/10 via-accent/5 to-card p-6 md:p-8 shadow-2xl backdrop-blur-md">
-          {/* Subtle glowing backgrounds */}
-          <div className="absolute -top-24 -left-24 w-48 h-48 rounded-full bg-primary/20 blur-3xl" />
-          <div className="absolute -bottom-24 -right-24 w-48 h-48 rounded-full bg-accent/20 blur-3xl" />
-
-          <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
-            <div className="space-y-3 max-w-2xl">
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 border border-primary/20 text-xs font-semibold text-primary">
-                  <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse" />
-                  {isFriendView ? "Shared Friend Hub" : "Productivity Hub"}
-                </div>
-
-                {/* Dashboard Switcher Dropdown */}
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="h-7 text-xs font-semibold px-2.5 rounded-full border-border/80 bg-background/60 hover:bg-background cursor-pointer gap-1.5"
-                    >
-                      <Users size={12} className="text-primary" />
-                      <span className="max-w-[130px] truncate">
-                        {isFriendView ? viewingFriendDashboard?.ownerName : "Personal Dashboard"}
-                      </span>
-                      <ChevronDown size={12} className="text-muted-foreground" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="start" className="w-64 p-1.5 shadow-xl border-border bg-popover/95 backdrop-blur-md">
-                    <DropdownMenuLabel className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground px-2 py-1">
-                      Dashboard View
-                    </DropdownMenuLabel>
-                    <DropdownMenuItem
-                      onClick={() => switchToPersonalDashboard()}
-                      className={`cursor-pointer flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-semibold ${!isFriendView ? "bg-primary/10 text-primary font-bold" : "text-foreground hover:bg-muted/50"}`}
-                    >
-                      <div className="flex items-center gap-2 truncate">
-                        <User size={13} className="shrink-0" />
-                        <span className="truncate">My Dashboard ({userProfile?.name || "Personal"})</span>
-                      </div>
-                      {!isFriendView && <Check size={13} className="shrink-0 text-primary" />}
-                    </DropdownMenuItem>
-
-                    <DropdownMenuSeparator className="my-1 border-border/50" />
-
-                    <DropdownMenuLabel className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground px-2 py-1 flex items-center justify-between">
-                      <span>Shared With You ({sharedWithMeDashboards.length})</span>
-                    </DropdownMenuLabel>
-
-                    {sharedWithMeDashboards.length === 0 ? (
-                      <div className="px-2.5 py-2 text-xs text-muted-foreground italic">
-                        No friend dashboards shared yet.
-                      </div>
-                    ) : (
-                      sharedWithMeDashboards.map(share => {
-                        const isSelected = viewingFriendDashboard?.id === share.id;
-                        return (
-                          <DropdownMenuItem
-                            key={share.id}
-                            onClick={() => switchToFriendDashboard(share)}
-                            className={`cursor-pointer flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-semibold ${isSelected ? "bg-primary/10 text-primary font-bold" : "text-foreground hover:bg-muted/50"}`}
-                          >
-                            <div className="flex items-center gap-2 min-w-0">
-                              <div className="w-5 h-5 rounded-full bg-primary/20 text-primary text-[10px] font-bold flex items-center justify-center shrink-0">
-                                {share.ownerAvatar || (share.ownerName ? share.ownerName.slice(0, 2).toUpperCase() : "U")}
-                              </div>
-                              <div className="truncate flex flex-col">
-                                <span className="truncate font-semibold">{share.ownerName}</span>
-                                <span className="text-[9px] text-muted-foreground truncate">{share.ownerEmail}</span>
-                              </div>
-                            </div>
-                            {isSelected && <Check size={13} className="shrink-0 text-primary" />}
-                          </DropdownMenuItem>
-                        );
-                      })
-                    )}
-
-                    <DropdownMenuSeparator className="my-1 border-border/50" />
-
-                    <DropdownMenuItem
-                      onClick={() => navigate("/settings?tab=dashboardSharing")}
-                      className="cursor-pointer text-[11px] font-bold text-primary hover:bg-primary/10 rounded-lg px-2.5 py-1.5 flex items-center gap-1.5"
-                    >
-                      <Users size={12} />
-                      <span>Manage Dashboard Access</span>
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </div>
-
-              <h2 className="text-3xl md:text-4xl font-extrabold tracking-tight text-foreground">
-                {isFriendView ? (
-                  <>
-                    Viewing <span className="bg-linear-to-r from-primary to-accent bg-clip-text text-transparent">{activeProfile?.name || "Friend"}</span>&apos;s Hub
-                  </>
-                ) : (
-                  <>
-                    {getGreeting()}, <span className="bg-linear-to-r from-primary to-accent bg-clip-text text-transparent">{userProfile?.name || "Dev"}</span>
-                  </>
-                )}
-              </h2>
-              <p className="text-sm text-muted-foreground leading-relaxed">
-                {isFriendView ? (
-                  <span>
-                    You are exploring <strong>{activeProfile?.name || "your friend"}</strong>&apos;s productivity setup. All cards, tasks, and streaks are presented in real-time read-only mode.
-                  </span>
-                ) : (
-                  <>
-                    Welcome back! You have <span className="text-destructive font-semibold">{tasks.filter(t => t && t.dueDate && t.dueDate <= getLocalDateString()).length} overdue tasks</span> across your workspaces. 
-                    {weeklyCompletionRate > 0 && (
-                      <span> You completed <strong className="text-foreground">{weeklyCompletionRate}%</strong> of your tasks this week. Keep up the great work!</span>
-                    )}
-                  </>
-                )}
-              </p>
-              
-              <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground pt-1">
-                <div className="flex items-center gap-1.5">
-                  <span className="font-bold text-foreground">{(activeGoals || []).filter(g => g && g.completed).length}</span> Goals Done
-                </div>
-                <div className="w-1.5 h-1.5 rounded-full bg-muted-foreground/30" />
-                <div className="flex items-center gap-1.5">
-                  <span className="font-bold text-foreground">{(activeStreakGoals || []).filter(s => s && s.active).length}</span> Active Habits
-                </div>
-                <div className="w-1.5 h-1.5 rounded-full bg-muted-foreground/30" />
-                <div className="flex items-center gap-1.5">
-                  <span className="font-bold text-foreground">{(activeChecklists || []).length}</span> Checklists
-                </div>
-              </div>
+    <Layout title="Home">
+      <div className="max-w-[1200px] mx-auto px-5 sm:px-8 py-7">
+        {/* Two-column Wispr-Flow-style Desktop Layout */}
+        <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_272px] gap-6 items-start">
+          {/* Center Column */}
+          <div className="space-y-5 min-w-0">
+            {/* Greeting */}
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h1 className="font-display-heading text-[30px] sm:text-[34px] leading-[1.15] text-foreground">
+                Welcome back, {firstName}
+              </h1>
+              <span className="text-[12px] font-mono text-muted-foreground">
+                {formattedDate}
+              </span>
             </div>
 
-            {/* Quick stats mini-grid */}
-            <div className="grid grid-cols-2 gap-3 w-full md:w-auto shrink-0 md:min-w-[280px]">
-              <div className="bg-card/45 border border-border/60 backdrop-blur-xs rounded-2xl p-4 flex flex-col justify-between shadow-sm">
-                <span className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider">Current Streak</span>
-                <span className="text-xl font-black text-foreground flex items-baseline gap-1 mt-1">
-                  {currentStreak} <span className="text-xs font-semibold text-muted-foreground">days</span>
-                </span>
-              </div>
-              <div className="bg-card/45 border border-border/60 backdrop-blur-xs rounded-2xl p-4 flex flex-col justify-between shadow-sm">
-                <span className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider">Today's Tasks</span>
-                <span className="text-xl font-black text-foreground flex items-baseline gap-1 mt-1">
-                  {completedTasksCount}/{totalTasksCount || 0} <span className="text-xs font-semibold text-muted-foreground">done</span>
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Summary Widgets Grid (2 in a row - detailed split view) */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {/* Widget 1: Today's Tasks */}
-          <div className="bg-card/70 border border-border backdrop-blur-md rounded-2xl p-6 shadow-xl hover:border-primary/45 hover:shadow-[0_8px_30px_rgba(99,102,241,0.12)] transition-all duration-300 hover:-translate-y-0.5 group/widget flex flex-col justify-between min-h-[300px]">
-            <div className="flex items-center justify-between mb-4 border-b border-border/40 pb-3">
-              <h4 className="text-xs font-bold text-foreground uppercase tracking-wider flex items-center gap-2">
-                <div className="p-1.5 rounded-lg bg-primary/10 text-primary group-hover/widget:bg-primary/20 transition-colors">
-                  <CheckSquare size={14} />
-                </div>
-                Today's Tasks
-              </h4>
-              <Link to="/today" className="text-[11px] text-primary hover:underline font-semibold">
-                View all
-              </Link>
-            </div>
-            
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-5 flex-grow min-h-0">
-              {/* Left Column: Progress Ring & Stats */}
-              <div className="sm:col-span-5 flex flex-col justify-between items-center sm:items-start text-center sm:text-left bg-muted/10 border border-border/30 rounded-2xl p-4">
-                <div className="space-y-1">
-                  <span className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider block">Today's Progress</span>
-                  <h5 className="text-2xl font-black text-foreground">{completedTasksCount}/{totalTasksCount}</h5>
-                  <p className="text-[11px] text-muted-foreground">goals completed today</p>
-                </div>
-                
-                {/* Circular indicator simulation */}
-                <div className="relative w-20 h-20 my-3 flex items-center justify-center">
-                  <svg className="w-full h-full transform -rotate-90">
-                    <circle cx="40" cy="40" r="32" className="stroke-muted" strokeWidth="6" fill="transparent" />
-                    <circle cx="40" cy="40" r="32" className="stroke-primary transition-all duration-500" strokeWidth="6" fill="transparent"
-                      strokeDasharray={`${2 * Math.PI * 32}`}
-                      strokeDashoffset={`${2 * Math.PI * 32 * (1 - taskProgressPercentage / 100)}`}
-                    />
-                  </svg>
-                  <span className="absolute text-xs font-black text-foreground">{taskProgressPercentage}%</span>
-                </div>
-
-                <div className="text-[10px] text-muted-foreground/80 font-medium">
-                  {totalTasksCount - completedTasksCount} goals remaining
-                </div>
-              </div>
-
-              {/* Right Column: Scrollable Goals List */}
-              <div className="sm:col-span-7 flex flex-col justify-between min-h-0 min-w-0">
-                <span className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider block mb-2">Today's Focus List</span>
-                <div className="flex-grow overflow-y-auto pr-1 space-y-2.5 max-h-[180px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                  {todayGoals.length === 0 ? (
-                    <div className="text-xs text-muted-foreground italic py-10 text-center">No goals set for today yet.</div>
-                  ) : (
-                    todayGoals.map(goal => {
-                      const catConfig = customConfig?.categories?.find(c => c && c.id && c.id.toLowerCase() === goal.category?.toLowerCase());
-                      const catName = catConfig?.name || goal.category;
-                      return (
-                        <div key={goal.id} className="flex items-center justify-between p-2.5 rounded-xl border border-border/40 bg-background/45 hover:bg-background/80 transition duration-150 gap-3 min-w-0">
-                          <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                            <button
-                              onClick={() => {
-                                if (isFriendView) {
-                                  toast.info("Friend dashboard is in read-only mode.");
-                                  return;
-                                }
-                                toast.info("Toggle status in the Today's Tasks briefing view.");
-                              }}
-                              className="text-primary hover:scale-110 transition shrink-0"
-                            >
-                              {goal.completed ? <CheckCircle size={16} className="fill-primary/10" /> : <Circle size={16} />}
-                            </button>
-                            <div className="flex flex-col min-w-0">
-                              <span className={`text-xs text-foreground truncate font-semibold ${goal.completed ? "line-through opacity-50" : ""}`}>
-                                {goal.title}
-                              </span>
-                              {catName && (
-                                <span className="text-[9px] text-muted-foreground/80 font-bold uppercase tracking-wider mt-0.5">
-                                  {catName}
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                          <span className="text-[9px] px-2 py-0.5 rounded-md font-bold uppercase bg-primary/15 text-primary tracking-wider shrink-0">{goal.priority}</span>
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Widget 2: Habit Streaks */}
-          <div className="bg-card/70 border border-border backdrop-blur-md rounded-2xl p-6 shadow-xl hover:border-orange-500/45 hover:shadow-[0_8px_30px_rgba(249,115,22,0.12)] transition-all duration-300 hover:-translate-y-0.5 group/widget flex flex-col justify-between min-h-[300px]">
-            <div className="flex items-center justify-between mb-4 border-b border-border/40 pb-3">
-              <h4 className="text-xs font-bold text-foreground uppercase tracking-wider flex items-center gap-2">
-                <div className="p-1.5 rounded-lg bg-orange-500/10 text-orange-500 group-hover/widget:bg-orange-500/20 transition-colors">
-                  <Flame size={14} />
-                </div>
-                Habit Streaks
-              </h4>
-              <Link to="/streak-goals" className="text-[11px] text-primary hover:underline font-semibold">
-                View all
-              </Link>
-            </div>
-            
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-5 flex-grow min-h-0">
-              {/* Left Column: Streaks Stats */}
-              <div className="sm:col-span-5 flex flex-col justify-between bg-muted/10 border border-border/30 rounded-2xl p-4">
-                <div className="space-y-1">
-                  <span className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider block">Habit Status</span>
-                  <h5 className="text-2xl font-black text-orange-500 flex items-baseline gap-1">
-                    {activeHabits.length} <span className="text-xs font-semibold text-muted-foreground">active</span>
-                  </h5>
-                  <p className="text-[11px] text-muted-foreground">habits tracked weekly</p>
-                </div>
-                
-                <div className="p-3 bg-orange-500/5 border border-orange-500/10 rounded-xl text-[10px] text-muted-foreground/90 mt-3 leading-relaxed">
-                  Consistency builds long-term success. Keep your checkmarks green!
-                </div>
-              </div>
-
-              {/* Right Column: Detailed Habits List */}
-              <div className="sm:col-span-7 flex flex-col justify-between min-h-0 min-w-0">
-                <span className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider block mb-2">Habit Progress & Visualizer</span>
-                <div className="flex-grow overflow-y-auto pr-1 space-y-3.5 max-h-[180px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                  {activeHabits.length === 0 ? (
-                    <div className="text-xs text-muted-foreground italic py-10 text-center">No active habits tracking yet.</div>
-                  ) : (
-                    activeHabits.slice(0, 2).map(habit => {
-                      const { percentage } = getHabitProgress(habit.id);
-                      return (
-                        <div key={habit.id} className="space-y-2 border-b border-border/10 pb-2.5 last:border-0 last:pb-0">
-                          <div className="flex justify-between items-center text-xs">
-                            <span className="font-semibold text-foreground truncate max-w-[150px]">{habit.title}</span>
-                            <span className="text-muted-foreground text-[10px] font-bold">{percentage}%</span>
-                          </div>
-                          
-                          {/* Weekday Visualizer */}
-                          <div className="flex gap-1 justify-between pt-1">
-                            {getLast7DaysHabitStatus(habit.id).map((day, idx) => (
-                              <div key={idx} className="flex flex-col items-center gap-0.5">
-                                <span className="text-[8px] text-muted-foreground/60 font-bold uppercase">{day.dayLabel}</span>
-                                <div 
-                                  className={`w-4 h-4 rounded-full flex items-center justify-center text-[7px] font-black transition-all ${
-                                    day.scheduled 
-                                      ? day.completed 
-                                        ? "bg-orange-500 text-white shadow-sm" 
-                                        : "bg-muted border border-orange-500/20 text-muted-foreground/40" 
-                                      : "bg-muted/10 text-muted-foreground/20"
-                                  }`}
-                                  title={day.scheduled ? (day.completed ? "Completed" : "Not Completed") : "Not Scheduled"}
-                                >
-                                  {day.completed && <Check className="size-2.5 stroke-[3]" />}
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Widget 3: Quick Insights */}
-          <div className="bg-card/70 border border-border backdrop-blur-md rounded-2xl p-6 shadow-xl hover:border-violet-500/45 hover:shadow-[0_8px_30px_rgba(139,92,246,0.12)] transition-all duration-300 hover:-translate-y-0.5 group/widget flex flex-col justify-between min-h-[300px]">
-            <div className="flex items-center justify-between mb-4 border-b border-border/40 pb-3">
-              <h4 className="text-xs font-bold text-foreground uppercase tracking-wider flex items-center gap-2">
-                <div className="p-1.5 rounded-lg bg-violet-500/10 text-violet-500 group-hover/widget:bg-violet-500/20 transition-colors">
-                  <Sparkles size={14} />
-                </div>
-                Quick Insights
-              </h4>
-              <Link to="/stats" className="text-[11px] text-primary hover:underline font-semibold">
-                View all
-              </Link>
-            </div>
-            
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-5 flex-grow min-h-0">
-              {/* Left Column: Insights Stats Table */}
-              <div className="sm:col-span-5 flex flex-col justify-between bg-muted/10 border border-border/30 rounded-2xl p-4">
-                <div className="space-y-3 py-1">
-                  <div className="flex justify-between items-center border-b border-border/10 pb-1.5">
-                    <span className="text-xs text-muted-foreground">Current Streak</span>
-                    <span className="text-xs font-bold text-foreground flex items-center gap-1">
-                      <Flame size={13} className="text-orange-500 fill-orange-500/10" /> {currentStreak} days
-                    </span>
+            {/* Quiet Dismissible Banner */}
+            {!bannerDismissed && !isFriendView && (
+              <div className="relative rounded-[12px] border border-border bg-[#f5f5f5] dark:bg-muted p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 dub-dot-grid overflow-hidden">
+                <div className="space-y-1 pr-6">
+                  <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-card border border-border text-[11px] font-medium text-[#2563eb] mb-1">
+                    <Sparkles className="w-3 h-3" />
+                    Desktop Workspace
                   </div>
-                  <div className="flex justify-between items-center border-b border-border/10 pb-1.5">
-                    <span className="text-xs text-muted-foreground">7-Day Rate</span>
-                    <span className="text-xs font-bold text-foreground">{weeklyCompletionRate}%</span>
-                  </div>
-                  <div className="flex justify-between items-center">
-                    <span className="text-xs text-muted-foreground">Top Category</span>
-                    <span className="text-xs font-bold text-primary truncate max-w-[100px]" title={topCategoryName}>
-                      {topCategoryName}
-                    </span>
-                  </div>
+                  <p className="text-[15px] font-semibold text-foreground">
+                    Plan your day in one quiet place
+                  </p>
+                  <p className="text-[13px] text-muted-foreground">
+                    Track daily goals, recurring streaks, and project boards without switching tabs.
+                  </p>
                 </div>
-                
-                <div className="text-[10px] text-muted-foreground/80 pt-2 border-t border-border/20">
-                  Updated: Just now
-                </div>
-              </div>
-
-              {/* Right Column: AI Coach advice */}
-              <div className="sm:col-span-7 flex flex-col justify-between min-h-0 min-w-0">
-                <span className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider block mb-2">AI Coach Advice</span>
-                <div className="flex-grow p-4 bg-violet-500/5 border border-violet-500/10 rounded-2xl text-xs text-muted-foreground leading-relaxed flex gap-3 items-start h-full min-w-0">
-                  <Sparkles size={16} className="text-violet-400 shrink-0 mt-0.5" />
-                  <div className="space-y-1 min-w-0">
-                    <span className="font-bold text-foreground block text-[10px] uppercase tracking-wider">Coach Suggestion</span>
-                    <p className="leading-relaxed font-medium">{coachingAdvice}</p>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Widget 4: Checklists */}
-          <div className="bg-card/70 border border-border backdrop-blur-md rounded-2xl p-6 shadow-xl flex flex-col justify-between min-h-[300px] hover:border-emerald-500/45 hover:shadow-[0_8px_30px_rgba(16,185,129,0.12)] transition-all duration-300 hover:-translate-y-0.5 group/widget flex flex-col justify-between min-h-[300px]">
-            <div className="flex items-center justify-between mb-4 border-b border-border/40 pb-3">
-              <h4 className="text-xs font-bold text-foreground uppercase tracking-wider flex items-center gap-2">
-                <div className="p-1.5 rounded-lg bg-emerald-500/10 text-emerald-500 group-hover/widget:bg-emerald-500/20 transition-colors">
-                  <ListChecks size={14} />
-                </div>
-                Checklists
-              </h4>
-              <Link to="/checklists" className="text-[11px] text-primary hover:underline font-semibold">
-                View all
-              </Link>
-            </div>
-            
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-5 flex-grow min-h-0">
-              {/* Left Column: Checklists Summary */}
-              <div className="sm:col-span-5 flex flex-col justify-between bg-muted/10 border border-border/30 rounded-2xl p-4">
-                <div className="space-y-1">
-                  <span className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider block">Overview</span>
-                  <h5 className="text-2xl font-black text-emerald-500 flex items-baseline gap-1">
-                    {sortedChecklists.length} <span className="text-xs font-semibold text-muted-foreground">active</span>
-                  </h5>
-                  <p className="text-[11px] text-muted-foreground">checklists scheduled</p>
-                </div>
-                
-                <div className="p-3 bg-emerald-500/5 border border-emerald-500/10 rounded-xl text-[10px] text-muted-foreground mt-3 leading-relaxed">
-                  Break goals down into concrete lists to maintain workflow velocity.
-                </div>
-              </div>
-
-              {/* Right Column: Checklists Itemized preview */}
-              <div className="sm:col-span-7 flex flex-col justify-between min-h-0 min-w-0">
-                <span className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider block mb-2">Checklists & Item Previews</span>
-                <div className="flex-grow overflow-y-auto pr-1 space-y-3.5 max-h-[180px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                  {sortedChecklists.length === 0 ? (
-                    <div className="text-xs text-muted-foreground italic py-10 text-center">No checklists found.</div>
-                  ) : (
-                    sortedChecklists.map(c => {
-                      const completed = (c.items || []).filter(item => item && item.done).length;
-                      const total = (c.items || []).filter(Boolean).length;
-                      const progress = total > 0 ? Math.round((completed / total) * 100) : 0;
-                      const previewItems = (c.items || []).slice(0, 2);
-                      
-                      return (
-                        <div key={c.id} className="space-y-2 border-b border-border/10 pb-2.5 last:border-0 last:pb-0">
-                          <div className="flex justify-between items-center text-xs">
-                            <span className="font-semibold text-foreground truncate max-w-[150px]">{c.title}</span>
-                            <span className="text-muted-foreground text-[10px] font-bold">{progress}%</span>
-                          </div>
-                          
-                          <div className="flex justify-between items-center text-[10px] text-muted-foreground">
-                            <span className="flex items-center gap-1"><Calendar size={11} className="shrink-0 text-emerald-500" /> {c.dueDate}</span>
-                            <span>{completed}/{total} done</span>
-                          </div>
-
-                          {/* Checklist Items Preview List */}
-                          {previewItems.length > 0 && (
-                            <div className="space-y-1.5 pl-1.5 pt-1 border-t border-border/5 mt-1.5">
-                              {previewItems.map(item => (
-                                <div key={item.id} className="flex items-center gap-2 text-[10px] text-muted-foreground min-w-0">
-                                  <span className={`w-3 h-3 rounded flex items-center justify-center text-[8px] border transition shrink-0 ${
-                                    item.done 
-                                      ? "bg-emerald-500 border-emerald-600 text-white" 
-                                      : "border-border bg-background"
-                                  }`}>
-                                    {item.done && <Check className="size-2 stroke-[3]" />}
-                                  </span>
-                                  <span className={`truncate ${item.done ? "line-through opacity-50 font-normal" : "font-medium text-foreground/80"}`}>{item.text}</span>
-                                </div>
-                              ))}
-                              {(c.items || []).length > 2 && (
-                                <div className="text-[9px] text-muted-foreground/60 italic pl-5">
-                                  +{((c.items || []).length - 2)} more items
-                                </div>
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Your Boards Section (Detailed 2-in-1 layout) */}
-        <div className="space-y-6 border-t border-border/30 pt-8">
-          <div className="flex items-center justify-between">
-            <h3 className="text-xl font-bold text-foreground tracking-tight">
-              {isFriendView ? `${activeProfile?.name || "Friend"}'s Workspaces` : "Your Boards"}
-            </h3>
-            {!isFriendView && (
-              <button
-                onClick={() => setShowCreate(true)}
-                className="flex items-center gap-2 px-4 py-2 bg-primary hover:bg-primary/95 text-primary-foreground text-xs font-semibold rounded-lg shadow-sm transition-all cursor-pointer"
-              >
-                <Plus size={16} /> New Board
-              </button>
-            )}
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {isLoadingData ? (
-              <>
-                {[1, 2].map(i => (
-                  <div
-                    key={i}
-                    className="bg-card/70 border border-border backdrop-blur-md rounded-2xl p-6 min-h-[220px] shadow-xl animate-pulse"
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => navigate("/today")}
+                    className="h-9 px-3.5 rounded-[8px] bg-[#0a0a0a] hover:bg-[#171717] text-white text-[13px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                   >
-                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-5 h-full">
-                      <div className="sm:col-span-5 flex flex-col justify-between h-full min-h-[160px]">
-                        <div className="space-y-3">
-                          <div className="h-5 bg-muted rounded w-2/3" />
-                          <div className="h-4 bg-muted rounded w-5/6" />
-                        </div>
-                        <div className="space-y-3 mt-4">
-                          <div className="h-2 bg-muted rounded w-full" />
-                          <div className="h-3 bg-muted rounded w-1/3" />
-                        </div>
-                      </div>
-                      <div className="sm:col-span-7 sm:border-l border-border/40 sm:pl-5 space-y-4">
-                        <div className="h-3 bg-muted rounded w-1/4" />
-                        <div className="space-y-2">
-                          <div className="h-8 bg-muted rounded w-full" />
-                          <div className="h-8 bg-muted rounded w-full" />
-                        </div>
-                      </div>
-                    </div>
+                    Open Today
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBannerDismissed(true);
+                    localStorage.setItem("hactiq_home_banner_dismissed", "true");
+                  }}
+                  className="absolute top-3 right-3 p-1 rounded-[6px] text-muted-foreground hover:text-foreground hover:bg-card transition-colors cursor-pointer"
+                  aria-label="Dismiss banner"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+            )}
+
+            {/* Main Bordered Focus Canvas */}
+            <section className="dub-card overflow-hidden">
+              <div className="px-4 py-3 border-b border-border flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <Target className="w-4 h-4 text-[#ea580c]" />
+                  <h2 className="text-[14px] font-semibold text-foreground">Today&apos;s goals</h2>
+                  <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-muted text-muted-foreground tabular-nums">
+                    {completedToday}/{todayGoals.length}
+                  </span>
+                </div>
+                <Link
+                  to="/today"
+                  className="text-[12px] font-medium text-[#2563eb] hover:underline"
+                >
+                  View all
+                </Link>
+              </div>
+
+              {/* Quick inline add bar */}
+              {!isFriendView && (
+                <form
+                  onSubmit={handleQuickAddGoal}
+                  className="px-4 py-3 border-b border-border bg-muted/40 flex items-center gap-2"
+                >
+                  <input
+                    value={quickGoalTitle}
+                    onChange={(e) => setQuickGoalTitle(e.target.value)}
+                    placeholder="Add a goal for today..."
+                    className="flex-1 h-9 px-3 rounded-[6px] bg-card border border-[#d4d4d4] dark:border-border text-[13px] text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-[#0a0a0a] dark:focus:border-[#2563eb]"
+                  />
+                  <button
+                    type="submit"
+                    className="h-9 px-3 rounded-[8px] bg-card hover:bg-muted border border-border text-[13px] font-medium text-foreground inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Add
+                  </button>
+                </form>
+              )}
+
+              {/* Goals list or calm empty state */}
+              {todayGoals.length === 0 ? (
+                <div className="py-14 px-6 text-center flex flex-col items-center">
+                  <div className="w-9 h-9 rounded-[10px] bg-muted border border-border flex items-center justify-center mb-3">
+                    <CheckSquare className="w-4 h-4 text-muted-foreground" />
                   </div>
-                ))}
-              </>
-            ) : (
-              <>
-                {activeBoards.map(board => {
-                  const count = getTaskCount(board.id);
-                  const boardCols = activeColumns.filter(c => c && c.boardId === board.id);
-                  const done = activeTasks.filter(t => t && t.boardId === board.id && boardCols.find(c => c.id === t.columnId)?.title === "Done").length;
-                  const rgbColor = hexToRgb(board.color || "#5B4BFF");
-                  
-                  // Columns statistics
-                  const colStats = boardCols.map(col => {
-                    const colTasks = activeTasks.filter(t => t && t.boardId === board.id && t.columnId === col.id);
-                    return { name: col.title, count: colTasks.length };
-                  });
-
-                  // Active tasks list (up to 3)
-                  const boardTasks = activeTasks.filter(t => t && t.boardId === board.id).slice(0, 3);
-                  const initials = board.name.trim().slice(0, 2).toUpperCase() || "B";
-                  
-                  return (
+                  <p className="text-[14px] font-medium text-foreground mb-1">
+                    No goals scheduled for today
+                  </p>
+                  <p className="text-[13px] text-muted-foreground max-w-xs">
+                    Add your first target above or open templates to load a quick starter routine.
+                  </p>
+                </div>
+              ) : (
+                <div className="divide-y divide-border">
+                  {todayGoals.slice(0, 8).map((goal) => (
                     <div
-                      key={board.id}
-                      onClick={() => navigate(`/board/${board.id}`)}
-                      style={{ 
-                        "--board-color": board.color || "#5B4BFF", 
-                        "--board-color-rgb": rgbColor 
-                      } as React.CSSProperties}
-                      className="group relative bg-gradient-to-br from-card/90 to-card/50 border border-border/80 backdrop-blur-md rounded-3xl p-6 cursor-pointer hover:border-[var(--board-color)] hover:shadow-[0_15px_35px_rgba(var(--board-color-rgb),0.15)] transition-all duration-300 shadow-xl overflow-hidden flex flex-col justify-between min-h-[265px]"
+                      key={goal.id}
+                      className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-muted/40 transition-colors"
                     >
-                      {/* Accent glow effect */}
-                      <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-[var(--board-color)] to-[var(--board-color)]/60 opacity-80" />
-                      <div className="absolute -top-12 -left-12 w-24 h-24 bg-[var(--board-color)]/5 rounded-full blur-2xl group-hover:bg-[var(--board-color)]/10 transition-colors" />
+                      <button
+                        type="button"
+                        onClick={() => !isFriendView && toggleGoal(goal.id)}
+                        className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer"
+                      >
+                        <span
+                          className={`w-4 h-4 rounded-[4px] border flex items-center justify-center shrink-0 transition-colors ${
+                            goal.completed
+                              ? "bg-[#0a0a0a] border-[#0a0a0a] text-white"
+                              : "border-[#d4d4d4] bg-card"
+                          }`}
+                        >
+                          {goal.completed && <Check className="w-3 h-3" strokeWidth={3} />}
+                        </span>
+                        <span
+                          className={`text-[14px] truncate ${
+                            goal.completed
+                              ? "line-through text-muted-foreground"
+                              : "text-foreground"
+                          }`}
+                        >
+                          {goal.title}
+                        </span>
+                      </button>
 
-                      {/* Header block with Logo and Title */}
-                      <div className="flex items-start gap-4">
-                        {/* Board Logo */}
-                        <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-[var(--board-color)]/20 to-[var(--board-color)]/5 border border-[var(--board-color)]/30 flex items-center justify-center text-[var(--board-color)] font-black text-base shadow-[0_0_15px_rgba(var(--board-color-rgb),0.1)] group-hover:scale-105 transition-transform duration-300">
-                          {initials}
-                        </div>
-
-                        {/* Title and Description */}
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center justify-between gap-2">
-                            <h4 className="text-base font-extrabold text-foreground tracking-tight group-hover:text-primary transition-colors leading-snug truncate">
-                              {board.name}
-                            </h4>
-                            {!isFriendView && (
-                              <button
-                                onClick={(e) => handleDelete(e, board.id, board.name)}
-                                className="md:opacity-0 md:group-hover:opacity-100 p-1.5 rounded-xl text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-all cursor-pointer shrink-0"
-                                title="Delete Board"
-                              >
-                                <Trash2 size={13} />
-                              </button>
-                            )}
-                          </div>
-                          <p className="text-xs text-muted-foreground line-clamp-2 mt-1 leading-relaxed">
-                            {board.description || "No description provided."}
-                          </p>
-                        </div>
-                      </div>
-
-                      {/* Inner contents */}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-5 border-t border-border/20 pt-4 flex-1">
-                        {/* Column Stages / Pipeline */}
-                        <div className="space-y-2">
-                          <span className="text-[9px] font-black text-muted-foreground/80 uppercase tracking-wider block">Workflow Pipeline</span>
-                          <div className="flex flex-wrap gap-1.5">
-                            {colStats.map(stat => (
-                              <span key={stat.name} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-muted/45 border border-border/40 text-[9px] font-extrabold text-foreground transition-colors hover:bg-muted/70">
-                                <span className="w-1.5 h-1.5 rounded-full bg-[var(--board-color)] shrink-0" />
-                                {stat.name} <span className="text-muted-foreground/90 font-bold">({stat.count})</span>
-                              </span>
-                            ))}
-                          </div>
-                        </div>
-
-                        {/* Active Tasks Preview */}
-                        <div className="space-y-2">
-                          <span className="text-[9px] font-black text-muted-foreground/80 uppercase tracking-wider block">Active Tasks ({boardTasks.length})</span>
-                          {boardTasks.length > 0 ? (
-                            <div className="space-y-1.5">
-                              {boardTasks.map(t => {
-                                const isTaskDone = boardCols.find(c => c.id === t.columnId)?.title === "Done";
-                                return (
-                                  <div key={t.id} className="flex items-center justify-between text-xs text-foreground bg-muted/20 hover:bg-muted/40 px-2.5 py-1.5 rounded-xl border border-border/30 transition min-w-0">
-                                    <span className={`truncate pr-2 font-semibold ${isTaskDone ? "line-through opacity-50" : ""}`}>{t.title}</span>
-                                    <span className="text-[8px] text-muted-foreground bg-background border border-border/40 px-1.5 py-0.5 rounded-md font-bold uppercase tracking-wider shrink-0 scale-95">
-                                      {boardCols.find(c => c.id === t.columnId)?.title || "Column"}
-                                    </span>
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          ) : (
-                            <div className="text-[10px] text-muted-foreground italic h-[50px] flex items-center justify-center border border-dashed border-border/40 rounded-xl bg-muted/5">
-                              No active tasks
-                            </div>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* Footer: Progress and Date */}
-                      <div className="mt-4 pt-4 border-t border-border/20 flex items-center justify-between gap-4">
-                        {count > 0 ? (
-                          <div className="flex-1 max-w-xs space-y-1">
-                            <div className="flex justify-between items-center text-[10px] text-muted-foreground font-semibold">
-                              <span>Overall Progress</span>
-                              <span className="text-foreground font-bold">{Math.round((done / count) * 100)}%</span>
-                            </div>
-                            <div className="h-1.5 bg-muted rounded-full overflow-hidden">
-                              <div className="h-full rounded-full transition-all bg-gradient-to-r from-[var(--board-color)] to-[var(--board-color)]/70" style={{ width: `${(done / count) * 100}%` }} />
-                            </div>
-                          </div>
-                        ) : (
-                          <span className="text-[10px] text-muted-foreground italic">No tasks created</span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {goal.category && (
+                          <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
+                            {goal.category}
+                          </span>
                         )}
-                        <span className="text-[10px] text-muted-foreground font-bold shrink-0 flex items-center gap-1">
-                          <Calendar size={11} /> {board.lastModified}
+                        <span
+                          className={`text-[11px] font-medium px-2 py-0.5 rounded-full capitalize ${
+                            goal.priority === "high"
+                              ? "bg-[#ffedd5] text-[#ea580c] dark:bg-orange-500/15 dark:text-orange-300"
+                              : goal.priority === "low"
+                              ? "bg-[#dcfce7] text-[#16a34a] dark:bg-green-500/15 dark:text-green-300"
+                              : "bg-[#dbeaff] text-[#2563eb] dark:bg-blue-500/15 dark:text-blue-300"
+                          }`}
+                        >
+                          {goal.priority || "medium"}
                         </span>
                       </div>
                     </div>
-                  );
-                })}
+                  ))}
+                </div>
+              )}
+            </section>
 
-                {/* Create new board block */}
-                {!isFriendView ? (
+            {/* Boards Section */}
+            <section className="space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Kanban className="w-4 h-4 text-[#2563eb]" />
+                  <h2 className="text-[14px] font-semibold text-foreground">Your boards</h2>
+                  <span className="text-[11px] font-mono text-muted-foreground tabular-nums">
+                    {activeBoards.length}
+                  </span>
+                </div>
+                {!isFriendView && (
                   <button
-                    onClick={() => setShowCreate(true)}
-                    className="group border border-dashed border-border/80 hover:border-primary bg-card/25 hover:bg-primary/5 rounded-3xl p-6 text-muted-foreground hover:text-primary transition-all duration-300 flex flex-col items-center justify-center gap-3.5 min-h-[265px] cursor-pointer hover:shadow-[0_15px_30px_rgba(var(--primary-rgb),0.05)]"
+                    type="button"
+                    onClick={() => setShowCreateBoard(true)}
+                    className="h-8 px-3 rounded-[8px] bg-card hover:bg-muted border border-border text-[12px] font-medium text-foreground inline-flex items-center gap-1.5 cursor-pointer"
                   >
-                    <div className="w-12 h-12 rounded-2xl bg-muted border border-border/60 flex items-center justify-center group-hover:border-primary/40 group-hover:scale-105 transition-all shadow-sm">
-                      <Plus size={20} className="text-muted-foreground group-hover:text-primary transition-colors" />
-                    </div>
-                    <div className="text-center">
-                      <span className="text-xs font-bold block text-foreground group-hover:text-primary transition-colors">Create New Workspace</span>
-                      <span className="text-[10px] text-muted-foreground mt-1 block max-w-[160px]">Add a custom dashboard for your team board</span>
-                    </div>
+                    <Plus className="w-3.5 h-3.5" />
+                    New board
                   </button>
-                ) : (
-                  activeBoards.length === 0 && (
-                    <div className="col-span-full py-12 px-6 rounded-3xl border border-dashed border-border/60 bg-muted/5 text-center">
-                      <p className="text-sm font-semibold text-muted-foreground">No workspaces found for {activeProfile?.name || "this user"}.</p>
-                    </div>
-                  )
                 )}
-              </>
-            )}
+              </div>
+
+              {activeBoards.length === 0 ? (
+                <div className="dub-card p-8 text-center">
+                  <p className="text-[13px] text-muted-foreground">
+                    No Kanban boards yet. Create one to organize multi-step projects.
+                  </p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {activeBoards.map((board) => {
+                    const count = activeTasks.filter((t) => t && t.boardId === board.id).length;
+                    return (
+                      <div
+                        key={board.id}
+                        onClick={() => navigate(`/board/${board.id}`)}
+                        className="group dub-card p-4 hover:border-[#d4d4d4] hover:bg-muted/30 transition-colors cursor-pointer flex flex-col justify-between gap-3"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <span
+                              className="w-2.5 h-2.5 rounded-full shrink-0"
+                              style={{ backgroundColor: board.color || "#2563eb" }}
+                            />
+                            <p className="text-[14px] font-medium text-foreground truncate">
+                              {board.name}
+                            </p>
+                          </div>
+                          {!isFriendView && (
+                            <button
+                              type="button"
+                              onClick={(e) => handleDeleteBoard(e, board.id, board.name)}
+                              className="opacity-0 group-hover:opacity-100 p-1 rounded-[6px] text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-all cursor-pointer"
+                              aria-label={`Delete ${board.name}`}
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                        <div className="flex items-center justify-between text-[12px] text-muted-foreground">
+                          <span className="truncate">{board.description || "Kanban board"}</span>
+                          <span className="font-mono tabular-nums shrink-0 ml-2">
+                            {count} {count === 1 ? "task" : "tasks"}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
           </div>
+
+          {/* Right Metrics Rail (Wispr Flow layout in Dub light tokens) */}
+          <aside className="space-y-4">
+            {/* Stacked Key Metrics Card */}
+            <div className="dub-card p-4 space-y-4">
+              <div className="space-y-3">
+                <div className="flex items-baseline gap-2">
+                  <span className="font-mono text-[22px] font-medium text-foreground tabular-nums">
+                    {totalCompleted.toLocaleString()}
+                  </span>
+                  <span className="text-[13px] text-muted-foreground">goals completed</span>
+                </div>
+                <div className="flex items-baseline gap-2">
+                  <span className="font-mono text-[22px] font-medium text-foreground tabular-nums">
+                    {activeBoards.length}
+                  </span>
+                  <span className="text-[13px] text-muted-foreground">active boards</span>
+                </div>
+                <div className="flex items-baseline gap-2">
+                  <span className="font-mono text-[22px] font-medium text-foreground tabular-nums">
+                    {currentStreak}
+                  </span>
+                  <span className="text-[13px] text-muted-foreground">day streak</span>
+                </div>
+              </div>
+
+              <div className="h-px bg-border" />
+
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-[12px]">
+                  <span className="font-medium text-[#7c3aed]">Weekly rate</span>
+                  <span className="font-mono text-foreground tabular-nums">{weeklyRate}%</span>
+                </div>
+                <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden">
+                  <div
+                    className="h-full bg-[#2563eb] rounded-full transition-all duration-300"
+                    style={{ width: `${weeklyRate}%` }}
+                  />
+                </div>
+                <p className="text-[12px] text-muted-foreground leading-relaxed">
+                  {currentStreak >= 3
+                    ? `Nice momentum — ${currentStreak} days straight.`
+                    : "Complete one small goal today to build your streak."}
+                </p>
+              </div>
+
+              {!isFriendView && (
+                <button
+                  type="button"
+                  onClick={() => navigate("/today")}
+                  className="w-full h-9 rounded-[8px] bg-[#1e40af] hover:bg-[#1e3a8a] text-white text-[13px] font-medium transition-colors cursor-pointer"
+                >
+                  Open daily planner
+                </button>
+              )}
+            </div>
+
+            {/* Active Habits Card */}
+            <div className="dub-card p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-1.5">
+                  <Flame className="w-3.5 h-3.5 text-[#16a34a]" />
+                  <p className="text-[13px] font-semibold text-foreground">Active habits</p>
+                </div>
+                <Link to="/streak-goals" className="text-[11px] font-medium text-[#2563eb] hover:underline">
+                  Manage
+                </Link>
+              </div>
+              {activeHabits.length === 0 ? (
+                <p className="text-[12px] text-muted-foreground">
+                  No recurring habits yet. Start one to track consistency.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {activeHabits.slice(0, 4).map((habit) => (
+                    <div
+                      key={habit.id}
+                      className="flex items-center justify-between gap-2 text-[13px]"
+                    >
+                      <span className="truncate text-foreground">{habit.title}</span>
+                      <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-[#dcfce7] text-[#16a34a] shrink-0 capitalize">
+                        {habit.frequency}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Checklists Card */}
+            <div className="dub-card p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-1.5">
+                  <ListChecks className="w-3.5 h-3.5 text-[#7c3aed]" />
+                  <p className="text-[13px] font-semibold text-foreground">Checklists</p>
+                </div>
+                <Link to="/checklists" className="text-[11px] font-medium text-[#2563eb] hover:underline">
+                  View
+                </Link>
+              </div>
+              {activeChecklists.length === 0 ? (
+                <p className="text-[12px] text-muted-foreground">
+                  Create reusable checklists for recurring workflows.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {activeChecklists.slice(0, 3).map((cl) => {
+                    const done = (cl.items || []).filter((i) => i.done).length;
+                    const total = (cl.items || []).length;
+                    return (
+                      <div
+                        key={cl.id}
+                        className="flex items-center justify-between gap-2 text-[13px]"
+                      >
+                        <span className="truncate text-foreground">{cl.title}</span>
+                        <span className="text-[11px] font-mono text-muted-foreground tabular-nums shrink-0">
+                          {done}/{total}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </aside>
         </div>
       </div>
 
-      {/* Create Board Modal */}
-      <Dialog open={showCreate} onOpenChange={setShowCreate}>
-        <DialogContent className="w-[95%] sm:max-w-[440px] p-6 rounded-2xl border-border animate-in zoom-in-95 duration-150 shadow-2xl">
-          <DialogHeader className="flex flex-col items-center text-center space-y-3 pb-2">
-            <div className="w-12 h-12 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary shadow-[0_0_15px_rgba(var(--primary-rgb),0.15)] shrink-0">
-              <Sparkles size={22} />
-            </div>
-            <DialogTitle className="text-xl font-extrabold tracking-tight text-foreground">Create New Workspace</DialogTitle>
-            <p className="text-xs text-muted-foreground max-w-xs">
-              Organize your goals, tasks, checklists, and workflows in a customizable team workspace.
-            </p>
+      {/* Create Board Dialog */}
+      <Dialog open={showCreateBoard} onOpenChange={setShowCreateBoard}>
+        <DialogContent className="sm:max-w-[420px] border-border bg-card">
+          <DialogHeader>
+            <DialogTitle className="text-[16px] font-semibold">Create new board</DialogTitle>
           </DialogHeader>
-
           <div className="space-y-4 py-2">
             <div className="space-y-1.5">
-              <Label htmlFor="board-name" className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Board Name</Label>
+              <Label htmlFor="board-name">Name</Label>
               <Input
                 id="board-name"
-                autoFocus
-                value={newName}
-                onChange={e => setNewName(e.target.value)}
-                onKeyDown={e => e.key === "Enter" && handleCreate()}
-                placeholder="e.g. Q4 Roadmap or Marketing Team"
-                className="bg-muted/15 border-border/80 focus-visible:ring-primary/45 font-semibold text-sm h-10"
+                value={newBoardName}
+                onChange={(e) => setNewBoardName(e.target.value)}
+                placeholder="Product Roadmap"
+                className="border-[#0a0a0a] dark:border-border rounded-[6px]"
               />
             </div>
-
             <div className="space-y-1.5">
-              <Label htmlFor="board-desc" className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Description (Optional)</Label>
+              <Label htmlFor="board-desc">Description</Label>
               <Textarea
                 id="board-desc"
-                value={newDesc}
-                onChange={e => setNewDesc(e.target.value)}
-                placeholder="Brief summary of this board's workflow..."
+                value={newBoardDesc}
+                onChange={(e) => setNewBoardDesc(e.target.value)}
+                placeholder="Optional context..."
                 rows={2}
-                className="bg-muted/15 border-border/80 focus-visible:ring-primary/45 text-sm resize-none"
+                className="border-border rounded-[6px]"
               />
             </div>
-
-            <div className="space-y-2">
-              <Label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Color Theme Accent</Label>
-              <div className="flex gap-2.5 flex-wrap">
-                {COLORS.map(c => (
+            <div className="space-y-1.5">
+              <Label>Accent color</Label>
+              <div className="flex items-center gap-2">
+                {BOARD_COLORS.map((c) => (
                   <button
                     key={c}
                     type="button"
-                    onClick={() => setNewColor(c)}
-                    className={`w-7 h-7 rounded-full transition-transform cursor-pointer border border-transparent ${
-                      newColor === c 
-                        ? "scale-110 ring-2 ring-offset-2 ring-offset-background ring-primary border-white" 
-                        : "hover:scale-105 opacity-80 hover:opacity-100"
+                    onClick={() => setNewBoardColor(c)}
+                    className={`w-6 h-6 rounded-full cursor-pointer transition-transform ${
+                      newBoardColor === c ? "ring-2 ring-offset-2 ring-[#2563eb] scale-105" : ""
                     }`}
                     style={{ backgroundColor: c }}
+                    aria-label={c}
                   />
                 ))}
               </div>
             </div>
           </div>
-
-          <DialogFooter className="gap-2.5 sm:gap-0 pt-4 border-t border-border/40 flex-col-reverse sm:flex-row mt-2">
-            <Button type="button" variant="outline" onClick={() => setShowCreate(false)} className="flex-1 cursor-pointer font-bold">
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowCreateBoard(false)}>
               Cancel
             </Button>
             <Button
-              type="button"
-              onClick={handleCreate}
-              disabled={!newName.trim()}
-              className="flex-1 cursor-pointer font-bold"
+              onClick={handleCreateBoard}
+              disabled={!newBoardName.trim()}
+              className="bg-[#0a0a0a] hover:bg-[#171717] text-white"
             >
-              Create Workspace
+              Create board
             </Button>
           </DialogFooter>
         </DialogContent>

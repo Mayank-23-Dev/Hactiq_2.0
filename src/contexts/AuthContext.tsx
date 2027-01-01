@@ -1,15 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from "react";
-import { 
-  signInWithEmailAndPassword, 
-  createUserWithEmailAndPassword, 
-  signInWithPopup, 
-  signOut, 
-  onAuthStateChanged, 
-  updateProfile,
-  sendEmailVerification
-} from "firebase/auth";
-import { auth, googleProvider } from "../lib/firebase";
+import type { User as SupabaseUser } from "@supabase/supabase-js";
 import { supabase, setSupabaseUserHeader } from "../lib/supabase";
+import { isTauriDesktop, openExternalUrl, startDesktopOAuthLoopback } from "../lib/desktop";
 import { toast } from "sonner";
 
 export interface UserProfile {
@@ -40,17 +32,44 @@ export interface AuthContextType {
 const AuthContext = createContext<AuthContextType | null>(null);
 
 const DEFAULT_PROFILE: UserProfile = {
-  name: "Alex Chen",
-  email: "alex@company.co",
-  avatar: "AC",
-  bio: "Product Designer & Developer",
-  avatarUrl: ""
+  name: "Hactiq User",
+  email: "",
+  avatar: "HU",
+  bio: "",
+  avatarUrl: "",
 };
+
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "U";
+  return parts
+    .map((p) => p[0])
+    .join("")
+    .toUpperCase()
+    .slice(0, 2);
+}
+
+function getMetadataName(supaUser: SupabaseUser): string {
+  const meta = supaUser.user_metadata || {};
+  return (
+    meta.full_name ||
+    meta.name ||
+    supaUser.email?.split("@")[0] ||
+    "User"
+  );
+}
+
+function getMetadataAvatarUrl(supaUser: SupabaseUser): string {
+  const meta = supaUser.user_metadata || {};
+  return meta.avatar_url || meta.picture || "";
+}
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(() => {
     try {
-      const stored = localStorage.getItem("hactiq_current_user") || localStorage.getItem("gt_user_profile");
+      const stored =
+        localStorage.getItem("hactiq_current_user") ||
+        localStorage.getItem("gt_user_profile");
       return stored ? JSON.parse(stored) : null;
     } catch {
       return null;
@@ -69,387 +88,318 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [emailVerified, setEmailVerified] = useState(false);
   const [creationTime, setCreationTime] = useState<string | null>(null);
 
-  // Periodic check for email verification status
+  // Safety timeout so app never hangs on a loading screen
   useEffect(() => {
-    const currentUser = auth.currentUser;
-    if (!currentUser || currentUser.emailVerified) return;
-
-    const checkVerificationStatus = async () => {
-      try {
-        await currentUser.reload();
-        if (currentUser.emailVerified) {
-          setEmailVerified(true);
-        }
-      } catch (err) {
-        console.error("Failed to reload user metadata:", err);
-      }
-    };
-
-    const interval = setInterval(checkVerificationStatus, 60000); // Check every 60 seconds
-    return () => clearInterval(interval);
-  }, [user, emailVerified]);
-
-  // Safety timeout: prevent stuck/infinite loading screen if Firebase/Supabase queries hang
-  useEffect(() => {
-    if (loading) {
-      const timer = setTimeout(() => {
-        console.warn("Auth loading safety timeout triggered. Forcing loading state to resolve.");
-        setLoading(false);
-      }, 5000); // 5 seconds safety timeout
-      return () => clearTimeout(timer);
-    }
+    if (!loading) return;
+    const timer = setTimeout(() => {
+      console.warn("Auth loading safety timeout triggered.");
+      setLoading(false);
+    }, 6000);
+    return () => clearTimeout(timer);
   }, [loading]);
 
-  const getGooglePhotoURL = (firebaseUser: any): string | null => {
-    if (firebaseUser.photoURL) return firebaseUser.photoURL;
-    if (Array.isArray(firebaseUser.providerData)) {
-      for (const provider of firebaseUser.providerData) {
-        if (provider?.photoURL) return provider.photoURL;
-      }
-    }
-    return null;
-  };
+  const syncUserProfile = async (supaUser: SupabaseUser): Promise<UserProfile> => {
+    const name = getMetadataName(supaUser);
+    const email = supaUser.email || "";
+    const providerAvatar = getMetadataAvatarUrl(supaUser);
+    const fallbackAvatar = getInitials(name);
 
-  // Helper function to upsert profile info securely in Supabase public.profiles
-  const syncUserProfile = async (firebaseUser: any) => {
     try {
-      const name = firebaseUser.displayName ?? "User";
-      const email = firebaseUser.email ?? "";
-      const avatarUrl = getGooglePhotoURL(firebaseUser);
-      const fallbackAvatar = firebaseUser.displayName?.charAt(0).toUpperCase() || "U";
-
-      const profilePayload = {
-        id: firebaseUser.uid,
-        name,
-        email,
-        avatar_url: avatarUrl,
-        avatar: fallbackAvatar,
-        bio: "Product Designer & Developer"
-      };
-
-      // Check if the profile exists by UID
+      // 1. Existing profile by Supabase Auth UID
       const { data: existingProfile } = await supabase
         .from("profiles")
         .select("*")
-        .eq("id", firebaseUser.uid)
+        .eq("id", supaUser.id)
         .maybeSingle();
 
       if (existingProfile) {
-        console.log("Profile loaded successfully for ID:", firebaseUser.uid);
-        // If Google/provider photo is available, update existing profile if it lacks avatar_url
-        // or if it was using a non-custom (e.g. Google) avatar that needs updating.
-        const isCustomUploaded = existingProfile.avatar_url && existingProfile.avatar_url.startsWith("data:image");
-        const needsAvatarUpdate = avatarUrl && (!existingProfile.avatar_url || (!isCustomUploaded && existingProfile.avatar_url !== avatarUrl));
-        const needsNameUpdate = name && name !== "User" && (!existingProfile.name || existingProfile.name === "User");
+        const isCustomUploaded =
+          existingProfile.avatar_url &&
+          existingProfile.avatar_url.startsWith("data:image");
+        const needsAvatarUpdate =
+          Boolean(providerAvatar) &&
+          (!existingProfile.avatar_url ||
+            (!isCustomUploaded && existingProfile.avatar_url !== providerAvatar));
+        const needsNameUpdate =
+          Boolean(name) &&
+          name !== "User" &&
+          (!existingProfile.name || existingProfile.name === "User");
 
         if (needsAvatarUpdate || needsNameUpdate) {
-          const updates: any = {
-            updated_at: new Date().toISOString()
+          const updates: Record<string, string> = {
+            updated_at: new Date().toISOString(),
           };
-          if (needsAvatarUpdate) updates.avatar_url = avatarUrl;
+          if (needsAvatarUpdate) updates.avatar_url = providerAvatar;
           if (needsNameUpdate) updates.name = name;
-
-          const { data: updatedProfile, error: updateErr } = await supabase
-            .from("profiles")
-            .update(updates)
-            .eq("id", firebaseUser.uid)
-            .select()
-            .maybeSingle();
-
-          if (!updateErr && updatedProfile) {
-            return updatedProfile;
-          }
+          await supabase.from("profiles").update(updates).eq("id", supaUser.id);
         }
+
         return {
-          ...existingProfile,
-          avatar_url: existingProfile.avatar_url || avatarUrl
+          name: existingProfile.name || name,
+          email: existingProfile.email || email,
+          avatar: existingProfile.avatar || fallbackAvatar,
+          bio: existingProfile.bio || "",
+          avatarUrl: existingProfile.avatar_url || providerAvatar || "",
         };
       }
 
-      // Check if a profile already exists for this email under another UID
-      if (email) {
-        const { data: existingByEmail } = await supabase
-          .from("profiles")
-          .select("*")
-          .eq("email", email)
-          .maybeSingle();
-
-        if (existingByEmail) {
-          console.log("Existing profile found by email:", email, "Re-linking profile...");
-          const isCustomUploaded = existingByEmail.avatar_url && existingByEmail.avatar_url.startsWith("data:image");
-          const targetAvatarUrl = isCustomUploaded ? existingByEmail.avatar_url : (avatarUrl || existingByEmail.avatar_url);
-          const { data: updatedProfile, error: updateErr } = await supabase
-            .from("profiles")
-            .update({
-              id: firebaseUser.uid,
-              name: (name !== "User" ? name : "") || existingByEmail.name || name,
-              avatar_url: targetAvatarUrl,
-              avatar: fallbackAvatar || existingByEmail.avatar,
-              updated_at: new Date().toISOString()
-            })
-            .eq("email", email)
-            .select()
-            .maybeSingle();
-
-          if (!updateErr && updatedProfile) {
-            return updatedProfile;
-          }
-          if (existingByEmail) {
-            return {
-              ...existingByEmail,
-              avatar_url: targetAvatarUrl
-            };
-          }
-        }
-      }
-
-      // Upsert profile data
-      const { data: profile, error: upsertError } = await supabase
+      // 2. Create new profile row linked to auth.uid()
+      const { data: inserted, error: upsertError } = await supabase
         .from("profiles")
-        .upsert(profilePayload, { onConflict: "id" })
+        .upsert(
+          {
+            id: supaUser.id,
+            name,
+            email,
+            avatar: fallbackAvatar,
+            avatar_url: providerAvatar,
+            bio: "",
+          },
+          { onConflict: "id" }
+        )
         .select()
-        .single();
+        .maybeSingle();
 
       if (upsertError) {
-        console.error("Profile sync failed for UID:", firebaseUser.uid, upsertError.message);
-        throw upsertError;
+        console.warn("Profile upsert warning:", upsertError.message);
       }
 
-      console.log("Profile created successfully for ID:", firebaseUser.uid);
+      // 3. Seed starter templates for brand new users
+      try {
+        const { data: existingTemplates } = await supabase
+          .from("goal_templates")
+          .select("id")
+          .eq("user_id", supaUser.id)
+          .limit(1);
 
-      // Check if user already has templates to prevent duplicate seeding
-      const { data: existingTemplates } = await supabase
-        .from("goal_templates")
-        .select("id")
-        .eq("user_id", firebaseUser.uid)
-        .limit(1);
+        if (!existingTemplates || existingTemplates.length === 0) {
+          const t1Id = `seed-essentials-${supaUser.id}`;
+          const t2Id = `seed-quickwins-${supaUser.id}`;
 
-      if (!existingTemplates || existingTemplates.length === 0) {
-        // Seed default multi-goal starter templates for new user
-        const t1Id = `seed-essentials-${firebaseUser.uid}`;
-        const t2Id = `seed-quickwins-${firebaseUser.uid}`;
-        const t3Id = `seed-focusblock-${firebaseUser.uid}`;
+          const { error: tErr } = await supabase.from("goal_templates").insert([
+            {
+              id: t1Id,
+              user_id: supaUser.id,
+              name: "Daily Essentials",
+              description: "Core habits to anchor your day",
+            },
+            {
+              id: t2Id,
+              user_id: supaUser.id,
+              name: "Quick Wins",
+              description: "Small tasks that build momentum",
+            },
+          ]);
 
-        const starterTemplates = [
-          { id: t1Id, user_id: firebaseUser.uid, name: "Daily Essentials", description: "Core habits to anchor your day" },
-          { id: t2Id, user_id: firebaseUser.uid, name: "Quick Wins", description: "Small tasks that build momentum" },
-          { id: t3Id, user_id: firebaseUser.uid, name: "Focus Block", description: "Deep work and recovery" }
-        ];
-
-        const starterItems = [
-          // Daily Essentials
-          { id: `seed-ess1-${firebaseUser.uid}`, template_id: t1Id, title: "Plan top 3 priorities for today", category: "Work", priority: "high", notes: "" },
-          { id: `seed-ess2-${firebaseUser.uid}`, template_id: t1Id, title: "Drink 8 glasses of water", category: "Health", priority: "medium", notes: "" },
-          { id: `seed-ess3-${firebaseUser.uid}`, template_id: t1Id, title: "10-minute evening reflection", category: "Personal", priority: "low", notes: "" },
-          
-          // Quick Wins
-          { id: `seed-qw1-${firebaseUser.uid}`, template_id: t2Id, title: "Clear inbox to zero", category: "Work", priority: "medium", notes: "" },
-          { id: `seed-qw2-${firebaseUser.uid}`, template_id: t2Id, title: "Tidy workspace for 5 minutes", category: "Personal", priority: "low", notes: "" },
-          { id: `seed-qw3-${firebaseUser.uid}`, template_id: t2Id, title: "Reply to one pending message", category: "Work", priority: "medium", notes: "" },
-
-          // Focus Block
-          { id: `seed-fb1-${firebaseUser.uid}`, template_id: t3Id, title: "Deep work session — 45 minutes, no distractions", category: "Work", priority: "high", notes: "" },
-          { id: `seed-fb2-${firebaseUser.uid}`, template_id: t3Id, title: "Take a 10-minute walk break", category: "Health", priority: "medium", notes: "" },
-          { id: `seed-fb3-${firebaseUser.uid}`, template_id: t3Id, title: "Review tomorrow's calendar", category: "Work", priority: "low", notes: "" }
-        ];
-
-        try {
-          const { error: seedError } = await supabase.from("goal_templates").insert(starterTemplates);
-          if (seedError) {
-            console.error("Failed to seed starter templates:", seedError.message);
-          } else {
-            const { error: itemsError } = await supabase.from("goal_template_items").insert(starterItems);
-            if (itemsError) {
-              console.error("Failed to seed starter template items:", itemsError.message);
-            } else {
-              console.log("Starter templates seeded successfully for user:", firebaseUser.uid);
-            }
+          if (!tErr) {
+            await supabase.from("goal_template_items").insert([
+              {
+                id: `seed-ess1-${supaUser.id}`,
+                template_id: t1Id,
+                title: "Plan top 3 priorities for today",
+                category: "Work",
+                priority: "high",
+                notes: "",
+              },
+              {
+                id: `seed-ess2-${supaUser.id}`,
+                template_id: t1Id,
+                title: "Drink 8 glasses of water",
+                category: "Health",
+                priority: "medium",
+                notes: "",
+              },
+              {
+                id: `seed-qw1-${supaUser.id}`,
+                template_id: t2Id,
+                title: "Clear inbox to zero",
+                category: "Work",
+                priority: "medium",
+                notes: "",
+              },
+            ]);
           }
-        } catch (err) {
-          console.error("Error during template seeding:", err);
         }
+      } catch (seedErr) {
+        console.warn("Starter template seed skipped:", seedErr);
       }
 
-      // Ensure user_preferences row exists for the UID
-      const { data: existingPrefs } = await supabase
-        .from("user_preferences")
-        .select("id")
-        .eq("id", firebaseUser.uid)
-        .single();
-
-      if (!existingPrefs) {
-        const { error: prefsError } = await supabase
+      // 4. Ensure user_preferences row exists
+      try {
+        const { data: existingPrefs } = await supabase
           .from("user_preferences")
-          .upsert({
-            id: firebaseUser.uid,
-            theme: "system",
+          .select("id")
+          .eq("id", supaUser.id)
+          .maybeSingle();
+
+        if (!existingPrefs) {
+          await supabase.from("user_preferences").upsert({
+            id: supaUser.id,
+            theme: "light",
             email_digest: true,
             push_notifications: false,
             task_updates: true,
-            custom_config: !existingProfile ? {
+            custom_config: {
               boardStages: [
-                { id: "todo", name: "todo", order: 1 },
-                { id: "in-progress", name: "Inprogress", order: 2 },
-                { id: "done", name: "Done", order: 3 }
-              ]
-            } : {},
+                { id: "todo", name: "To Do", order: 1 },
+                { id: "in-progress", name: "In Progress", order: 2 },
+                { id: "done", name: "Done", order: 3 },
+              ],
+            },
             ai_features: {},
-            groq_api_key: ""
+            groq_api_key: "",
           });
-        if (prefsError) {
-          console.error("Failed to initialize user preferences:", prefsError.message);
         }
+      } catch (prefErr) {
+        console.warn("Preferences init skipped:", prefErr);
       }
 
-      return profile;
-    } catch (err: any) {
-      console.error("Profile sync failed:", err.message || err);
-      throw err;
+      return {
+        name: inserted?.name || name,
+        email: inserted?.email || email,
+        avatar: inserted?.avatar || fallbackAvatar,
+        bio: inserted?.bio || "",
+        avatarUrl: inserted?.avatar_url || providerAvatar || "",
+      };
+    } catch (err) {
+      console.error("Failed syncing profile:", err);
+      return {
+        name,
+        email,
+        avatar: fallbackAvatar,
+        bio: "",
+        avatarUrl: providerAvatar,
+      };
     }
   };
 
-  // Sync state with Firebase Auth changes (Session Persistence)
+  const applySessionUser = async (supaUser: SupabaseUser | null) => {
+    if (!supaUser) {
+      setSupabaseUserHeader(null);
+      setUid(null);
+      setUser(null);
+      setEmailVerified(false);
+      setCreationTime(null);
+      localStorage.removeItem("hactiq_current_user");
+      localStorage.removeItem("gt_user_profile");
+      localStorage.removeItem("gt_viewing_friend_dashboard");
+      return;
+    }
+
+    setSupabaseUserHeader(supaUser.id, supaUser.email || null);
+    setUid(supaUser.id);
+    setEmailVerified(Boolean(supaUser.email_confirmed_at));
+    setCreationTime(supaUser.created_at || null);
+
+    const profileData = await syncUserProfile(supaUser);
+    localStorage.setItem("hactiq_current_user", JSON.stringify(profileData));
+    localStorage.setItem("gt_user_profile", JSON.stringify(profileData));
+    setUser(profileData);
+  };
+
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
-      const hasCached = !!localStorage.getItem("hactiq_current_user") || !!localStorage.getItem("gt_user_profile");
-      if (!hasCached) {
-        setIsLoading(true);
-      }
-      try {
-        if (firebaseUser) {
-          setSupabaseUserHeader(firebaseUser.uid, firebaseUser.email);
-          setUid(firebaseUser.uid);
-          setEmailVerified(firebaseUser.emailVerified);
-          setCreationTime(firebaseUser.metadata.creationTime || null);
+    let mounted = true;
 
-          try {
-            // Sync profile to database and read updated row values
-            const profile = await syncUserProfile(firebaseUser);
-            const googlePhoto = getGooglePhotoURL(firebaseUser);
+    supabase.auth
+      .getSession()
+      .then(async ({ data }) => {
+        if (!mounted) return;
+        await applySessionUser(data.session?.user ?? null);
+      })
+      .catch((err) => {
+        console.error("Supabase getSession error:", err);
+      })
+      .finally(() => {
+        if (mounted) setLoading(false);
+      });
 
-            if (profile) {
-              const effectiveAvatarUrl = profile.avatar_url || googlePhoto || "";
-              const userProfileData: UserProfile = {
-                name: profile.name || firebaseUser.displayName || "User",
-                email: profile.email || firebaseUser.email || "",
-                avatar: profile.avatar || firebaseUser.displayName?.charAt(0).toUpperCase() || "U",
-                bio: profile.bio || "Product Designer & Developer",
-                avatarUrl: effectiveAvatarUrl
-              };
-
-              // Save in localStorage for legacy code compatibility
-              localStorage.setItem("hactiq_current_user", JSON.stringify(userProfileData));
-              localStorage.setItem("gt_user_profile", JSON.stringify(userProfileData));
-              localStorage.setItem("hactiq_auth_uid", firebaseUser.uid);
-              if (firebaseUser.email) {
-                localStorage.setItem("hactiq_auth_email", firebaseUser.email);
-              }
-
-              setUser(userProfileData);
-            }
-          } catch (err) {
-            console.error("Failed to load or initialize user profile:", err);
-            const googlePhoto = getGooglePhotoURL(firebaseUser) || "";
-            // Fallback so user is not blocked from dashboard if profile sync experiences issues
-            const fallbackProfile: UserProfile = {
-              name: firebaseUser.displayName || "User",
-              email: firebaseUser.email || "",
-              avatar: firebaseUser.displayName?.charAt(0).toUpperCase() || "U",
-              bio: "Product Designer & Developer",
-              avatarUrl: googlePhoto || ""
-            };
-            localStorage.setItem("hactiq_current_user", JSON.stringify(fallbackProfile));
-            localStorage.setItem("gt_user_profile", JSON.stringify(fallbackProfile));
-            localStorage.setItem("hactiq_auth_uid", firebaseUser.uid);
-            if (firebaseUser.email) {
-              localStorage.setItem("hactiq_auth_email", firebaseUser.email);
-            }
-            setUser(fallbackProfile);
-          }
-        } else {
-          setSupabaseUserHeader(null);
-          setUid(null);
-          localStorage.removeItem("hactiq_current_user");
-          localStorage.removeItem("gt_user_profile");
-          localStorage.removeItem("hactiq_auth_uid");
-          localStorage.removeItem("hactiq_auth_email");
-          localStorage.removeItem("gt_viewing_friend_dashboard");
-          setUser(null);
-          setEmailVerified(false);
-          setCreationTime(null);
-        }
-      } finally {
-        setIsLoading(false);
+    const { data: listener } = supabase.auth.onAuthStateChange(
+      async (_event, session) => {
+        if (!mounted) return;
+        await applySessionUser(session?.user ?? null);
         setLoading(false);
+        setIsLoading(false);
       }
-    });
+    );
 
-    return () => unsubscribe();
+    return () => {
+      mounted = false;
+      listener.subscription.unsubscribe();
+    };
   }, []);
 
   const login = async (email: string, password: string) => {
     setIsLoading(true);
     try {
-      await signInWithEmailAndPassword(auth, email, password);
-    } catch (err: any) {
+      const { error } = await supabase.auth.signInWithPassword({
+        email,
+        password,
+      });
+      if (error) throw error;
+    } finally {
       setIsLoading(false);
-      throw err;
     }
   };
 
   const signup = async (name: string, email: string, password: string) => {
     setIsLoading(true);
     try {
-      // 1. Create firebase user credentials
-      const userCredential = await createUserWithEmailAndPassword(auth, email, password);
-      const firebaseUser = userCredential.user;
-
-      // 2. Send verification email
-      await sendEmailVerification(firebaseUser);
-      toast.info("Verification email sent. Please verify within 1 hour or your account will be removed.", {
-        duration: 8000,
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: {
+          data: { full_name: name },
+          emailRedirectTo: `${window.location.origin}/auth/callback`,
+        },
       });
-
-      // 3. Set Firebase Auth display name
-      await updateProfile(firebaseUser, { displayName: name });
-
-      // 4. Sync profile immediately with name override
-      const updatedUser = {
-        ...firebaseUser,
-        displayName: name
-      };
-      await syncUserProfile(updatedUser);
-
-    } catch (err: any) {
+      if (error) throw error;
+      if (data.user && !data.session) {
+        toast.info("Verification email sent. Please confirm your email to sign in.");
+      }
+    } finally {
       setIsLoading(false);
-      throw err;
     }
   };
 
   const loginWithGoogle = async () => {
     setIsLoading(true);
     try {
-      const result = await signInWithPopup(auth, googleProvider);
-      if (result?.user) {
-        const googlePhoto = getGooglePhotoURL(result.user);
-        const profile = await syncUserProfile(result.user);
-        const effectiveAvatarUrl = profile?.avatar_url || googlePhoto || "";
-        const userProfileData: UserProfile = {
-          name: profile?.name || result.user.displayName || "User",
-          email: profile?.email || result.user.email || "",
-          avatar: profile?.avatar || result.user.displayName?.charAt(0).toUpperCase() || "U",
-          bio: profile?.bio || "Product Designer & Developer",
-          avatarUrl: effectiveAvatarUrl
-        };
-        localStorage.setItem("hactiq_current_user", JSON.stringify(userProfileData));
-        localStorage.setItem("gt_user_profile", JSON.stringify(userProfileData));
-        localStorage.setItem("hactiq_auth_uid", result.user.uid);
-        if (result.user.email) {
-          localStorage.setItem("hactiq_auth_email", result.user.email);
-        }
-        setUser(userProfileData);
+      if (isTauriDesktop()) {
+        // Domain-free desktop OAuth: temporary http://127.0.0.1:<port>/callback loopback
+        const { callbackUrl, waitForQuery } = await startDesktopOAuthLoopback();
+        const { data, error } = await supabase.auth.signInWithOAuth({
+          provider: "google",
+          options: {
+            redirectTo: callbackUrl,
+            skipBrowserRedirect: true,
+          },
+        });
+        if (error) throw error;
+        if (!data?.url) throw new Error("Could not generate sign-in URL.");
+
+        await openExternalUrl(data.url);
+
+        const query = await waitForQuery;
+        const params = new URLSearchParams(query);
+        const errDesc = params.get("error_description") || params.get("error");
+        if (errDesc) throw new Error(errDesc);
+
+        const code = params.get("code");
+        if (!code) throw new Error("Missing authorization code from browser sign-in.");
+
+        const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
+        if (exchangeError) throw exchangeError;
+        return;
       }
-    } catch (err: any) {
+
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: {
+          redirectTo: `${window.location.origin}/auth/callback`,
+        },
+      });
+      if (error) throw error;
+    } catch (err) {
       setIsLoading(false);
       throw err;
     }
@@ -458,86 +408,77 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const logout = async () => {
     setIsLoading(true);
     try {
-      setSupabaseUserHeader(null);
-      setUid(null);
-      localStorage.removeItem("hactiq_current_user");
-      localStorage.removeItem("gt_user_profile");
-      localStorage.removeItem("hactiq_auth_uid");
-      localStorage.removeItem("hactiq_auth_email");
-      localStorage.removeItem("gt_viewing_friend_dashboard");
-      setUser(null);
-      // Clear Firebase session
-      await signOut(auth);
-    } catch (err: any) {
-      console.error("Error signing out:", err);
+      await supabase.auth.signOut();
+      await applySessionUser(null);
     } finally {
       setIsLoading(false);
     }
   };
 
   const updateUserProfile = async (updates: Partial<UserProfile>) => {
-    const currentUser = auth.currentUser;
-    if (!currentUser) return;
+    const { data: userData } = await supabase.auth.getUser();
+    const current = userData?.user;
+    if (!current) return;
 
-    try {
-      if (updates.name) {
-        await updateProfile(currentUser, { displayName: updates.name });
-      }
+    const nextName = updates.name ?? user?.name ?? "User";
+    const avatar = getInitials(nextName);
 
-      let avatar = user?.avatar;
-      if (updates.name) {
-        const parts = updates.name.trim().split(/\s+/);
-        avatar = parts.filter(Boolean).map(p => p[0]).join("").toUpperCase().slice(0, 2) || "U";
-      }
-
-      const { error } = await supabase
-        .from("profiles")
-        .update({
-          name: updates.name,
-          email: updates.email,
-          bio: updates.bio,
-          avatar_url: updates.avatarUrl,
-          avatar: avatar
-        })
-        .eq("id", currentUser.uid);
-
-      if (error) throw error;
-
-      setUser(prev => {
-        const updated = prev ? {
-          ...prev,
-          ...updates,
-          avatar: avatar || prev.avatar
-        } : null;
-        if (updated) {
-          localStorage.setItem("hactiq_current_user", JSON.stringify(updated));
-          localStorage.setItem("gt_user_profile", JSON.stringify(updated));
-        }
-        return updated;
-      });
-      
-    } catch (err) {
-      console.error("Failed to update user profile:", err);
-      throw err;
+    if (updates.name) {
+      await supabase.auth.updateUser({ data: { full_name: updates.name } });
     }
+
+    const { error } = await supabase
+      .from("profiles")
+      .update({
+        name: updates.name,
+        email: updates.email,
+        bio: updates.bio,
+        avatar_url: updates.avatarUrl,
+        avatar,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", current.id);
+
+    if (error) throw error;
+
+    setUser((prev) => {
+      const merged = prev
+        ? { ...prev, ...updates, avatar }
+        : {
+            name: nextName,
+            email: updates.email || current.email || "",
+            avatar,
+            bio: updates.bio || "",
+            avatarUrl: updates.avatarUrl || "",
+          };
+      localStorage.setItem("hactiq_current_user", JSON.stringify(merged));
+      localStorage.setItem("gt_user_profile", JSON.stringify(merged));
+      return merged;
+    });
   };
 
   const resendVerification = async () => {
-    const currentUser = auth.currentUser;
-    if (currentUser) {
-      const lastSent = localStorage.getItem("hactiq_last_verification_sent");
-      const now = Date.now();
-      if (lastSent && now - parseInt(lastSent) < 60 * 1000) {
-        toast.warning("Please wait 1 minute before resending verification email.");
-        return;
-      }
-      try {
-        await sendEmailVerification(currentUser);
-        localStorage.setItem("hactiq_last_verification_sent", now.toString());
-        toast.success("Verification email sent!");
-      } catch (err: any) {
-        toast.error(err.message || "Failed to send verification email.");
-      }
+    const { data: userData } = await supabase.auth.getUser();
+    const email = userData?.user?.email;
+    if (!email) return;
+
+    const lastSent = localStorage.getItem("hactiq_last_verification_sent");
+    const now = Date.now();
+    if (lastSent && now - parseInt(lastSent, 10) < 60 * 1000) {
+      toast.warning("Please wait 1 minute before resending.");
+      return;
+    }
+
+    const { error } = await supabase.auth.resend({
+      type: "signup",
+      email,
+      options: { emailRedirectTo: `${window.location.origin}/auth/callback` },
+    });
+    if (error) {
+      toast.error(error.message || "Failed to send verification email.");
+    } else {
+      localStorage.setItem("hactiq_last_verification_sent", String(now));
+      toast.success("Verification email sent!");
     }
   };
 
@@ -557,7 +498,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         signup,
         loginWithGoogle,
         logout,
-        updateUserProfile
+        updateUserProfile,
       }}
     >
       {children}

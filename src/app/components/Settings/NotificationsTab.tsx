@@ -1,365 +1,297 @@
 // src/app/components/Settings/NotificationsTab.tsx
 import { useState, useEffect } from "react";
-import { Label } from "@/app/components/ui/label";
 import { Switch } from "@/app/components/ui/switch";
 import { toast } from "sonner";
-import {
-  Bell,
-  Save,
-  Smartphone,
-  Globe,
-  Info,
-  CheckCircle2,
-  AlertTriangle,
-  Send
-} from "lucide-react";
-import { supabase } from "@/lib/supabase";
-import { auth } from "@/lib/firebase";
-import {
-  isPushNotificationSupported,
-  isIOS,
-  isStandalone,
-  getExistingSubscription,
-  subscribeToPush,
-  unsubscribeFromPush,
-  triggerLocalTestNotification
-} from "@/lib/pushNotifications";
+import { supabase, getAuthUser } from "@/lib/supabase";
+import { isTauriDesktop, sendDesktopNotification } from "@/lib/desktop";
+
+const REMINDER_INTERVALS = [
+  { value: 30, label: "30m" },
+  { value: 60, label: "1h" },
+  { value: 120, label: "2h" },
+  { value: 240, label: "4h" },
+] as const;
 
 export function NotificationsTab() {
-  const [emailDigest, setEmailDigest] = useState(true);
-  const [pushNotifs, setPushNotifs] = useState(false);
-  const [taskUpdates, setTaskUpdates] = useState(true);
-  const [periodicReminders, setPeriodicReminders] = useState(true);
-  const [loading, setLoading] = useState(true);
-  const [subscribing, setSubscribing] = useState(false);
+  const [desktopNotifs, setDesktopNotifs] = useState(
+    () => localStorage.getItem("hactiq_desktop_notifs") === "true"
+  );
+  const [goalReminders, setGoalReminders] = useState(
+    () => localStorage.getItem("hactiq_goal_reminders") !== "false"
+  );
+  const [reminderInterval, setReminderInterval] = useState<number>(() => {
+    const raw = Number(localStorage.getItem("hactiq_reminder_interval"));
+    return [30, 60, 120, 240].includes(raw) ? raw : 60;
+  });
+  const [taskUpdates, setTaskUpdates] = useState(
+    () => localStorage.getItem("hactiq_task_updates") !== "false"
+  );
+  const [emailDigest, setEmailDigest] = useState(false);
+  const [permStatus, setPermStatus] = useState<"granted" | "denied" | "prompt">("prompt");
+  const [testing, setTesting] = useState(false);
 
-  // Environment detection states
-  const [pushSupported, setPushSupported] = useState(true);
-  const [onIOS, setOnIOS] = useState(false);
-  const [standalone, setStandalone] = useState(false);
+  // Check real OS / browser notification permission
+  const refreshPermission = async () => {
+    try {
+      if (isTauriDesktop()) {
+        const notif = await import("@tauri-apps/plugin-notification");
+        const granted = await notif.isPermissionGranted();
+        setPermStatus(granted ? "granted" : "prompt");
+        return granted;
+      }
+      if (typeof window !== "undefined" && "Notification" in window) {
+        setPermStatus(Notification.permission === "granted" ? "granted" : Notification.permission === "denied" ? "denied" : "prompt");
+        return Notification.permission === "granted";
+      }
+    } catch {
+      setPermStatus("prompt");
+    }
+    return false;
+  };
 
   useEffect(() => {
-    const checkEnvironment = async () => {
-      const supported = isPushNotificationSupported();
-      const iosDevice = isIOS();
-      const standaloneMode = isStandalone();
+    refreshPermission();
 
-      setPushSupported(supported);
-      setOnIOS(iosDevice);
-      setStandalone(standaloneMode);
-
-      // Check active browser subscription
-      const existingSub = await getExistingSubscription();
-      if (existingSub) {
-        setPushNotifs(true);
-      }
-    };
-
-    checkEnvironment();
-  }, []);
-
-  // Load preferences from Supabase
-  useEffect(() => {
-    const loadPreferences = async () => {
-      const userId = auth.currentUser?.uid;
-      if (!userId) {
-        setLoading(false);
-        return;
-      }
+    const loadPrefs = async () => {
+      const userId = getAuthUser()?.uid;
+      if (!userId) return;
       try {
         const { data } = await supabase
           .from("user_preferences")
           .select("email_digest, push_notifications, task_updates")
           .eq("id", userId)
-          .single();
+          .maybeSingle();
 
         if (data) {
-          setEmailDigest(data.email_digest ?? true);
-          setTaskUpdates(data.task_updates ?? true);
-          // If preference is true or device has active push subscription
-          if (data.push_notifications) {
-            setPushNotifs(true);
+          if (typeof data.email_digest === "boolean") setEmailDigest(data.email_digest);
+          if (typeof data.task_updates === "boolean") {
+            setTaskUpdates(data.task_updates);
+            localStorage.setItem("hactiq_task_updates", String(data.task_updates));
+          }
+          if (typeof data.push_notifications === "boolean") {
+            setDesktopNotifs(data.push_notifications);
+            localStorage.setItem("hactiq_desktop_notifs", String(data.push_notifications));
           }
         }
-      } catch (err) {
-        console.error("Error loading notification preferences:", err);
-      } finally {
-        setLoading(false);
+      } catch {
+        // Non-blocking — keep local preferences
       }
     };
 
-    loadPreferences();
+    loadPrefs();
   }, []);
 
-  // Handle Push Notification Toggle
-  const handleTogglePush = async (checked: boolean) => {
-    const userId = auth.currentUser?.uid;
+  const persistRemote = async (updates: Record<string, boolean>) => {
+    const userId = getAuthUser()?.uid;
+    if (!userId) return;
+    try {
+      await supabase.from("user_preferences").upsert({
+        id: userId,
+        ...updates,
+        updated_at: new Date().toISOString(),
+      });
+    } catch {
+      // Saved locally already
+    }
+  };
 
+  const handleToggleDesktop = async (checked: boolean) => {
     if (checked) {
-      // Check iOS specific limitation
-      if (onIOS && !standalone) {
-        toast.error("On iOS, Hactiq must be added to your Home Screen first!");
+      let granted = await refreshPermission();
+      if (!granted) {
+        try {
+          if (isTauriDesktop()) {
+            const notif = await import("@tauri-apps/plugin-notification");
+            const perm = await notif.requestPermission();
+            granted = perm === "granted";
+          } else if (typeof window !== "undefined" && "Notification" in window) {
+            const perm = await Notification.requestPermission();
+            granted = perm === "granted";
+          }
+        } catch {
+          granted = false;
+        }
+      }
+
+      if (!granted) {
+        setPermStatus("denied");
+        setDesktopNotifs(false);
+        localStorage.setItem("hactiq_desktop_notifs", "false");
+        toast.error("Notifications blocked by your OS settings.");
         return;
       }
 
-      setSubscribing(true);
-      try {
-        const result = await subscribeToPush(userId);
-        if (result.success) {
-          setPushNotifs(true);
-          toast.success("Push notifications enabled! Works even when Hactiq is closed.");
-
-          if (userId) {
-            await supabase
-              .from("user_preferences")
-              .upsert({ id: userId, push_notifications: true });
-          }
-        } else {
-          toast.error(result.error || "Failed to enable push notifications.");
-          setPushNotifs(false);
-        }
-      } catch (err: any) {
-        toast.error(err.message || "Could not register push notifications.");
-        setPushNotifs(false);
-      } finally {
-        setSubscribing(false);
-      }
-    } else {
-      setSubscribing(true);
-      try {
-        await unsubscribeFromPush(userId);
-        setPushNotifs(false);
-        toast.success("Push notifications disabled.");
-
-        if (userId) {
-          await supabase
-            .from("user_preferences")
-            .upsert({ id: userId, push_notifications: false });
-        }
-      } catch (err: any) {
-        toast.error(err.message || "Failed to unsubscribe.");
-      } finally {
-        setSubscribing(false);
-      }
+      setPermStatus("granted");
     }
+
+    setDesktopNotifs(checked);
+    localStorage.setItem("hactiq_desktop_notifs", String(checked));
+    window.dispatchEvent(new Event("hactiq:notif-settings"));
+    persistRemote({ push_notifications: checked });
+    toast.success(checked ? "Desktop notifications enabled" : "Desktop notifications disabled");
   };
 
-  const handleTestNotification = async () => {
-    if (!pushNotifs) {
-      toast.info("Enabling notifications first...");
-      await handleTogglePush(true);
-    }
-
-    const testMessages = [
-      "Keep pushing! Log your daily habits to maintain your streak. 🚀",
-      "Time check! Take 2 minutes to review your active Kanban goals.",
-      "Consistency beats motivation. Check in on today's objectives!",
-      "Great job staying focused today! Check your board for what's next."
-    ];
-    const randomMsg = testMessages[Math.floor(Math.random() * testMessages.length)];
-
-    const success = await triggerLocalTestNotification("Hactiq Goal Reminder", randomMsg);
-    if (success) {
-      toast.success("Test notification fired! Check your system notification banner.");
-    } else {
-      toast.error("Could not trigger notification. Ensure browser permissions are allowed.");
-    }
-  };
-
-  const handleSave = async () => {
-    const userId = auth.currentUser?.uid;
-    if (!userId) {
-      toast.error("You must be logged in to save preferences.");
-      return;
-    }
+  const handleSendTest = async () => {
+    setTesting(true);
     try {
-      const { error } = await supabase.from("user_preferences").upsert({
-        id: userId,
-        email_digest: emailDigest,
-        push_notifications: pushNotifs,
-        task_updates: taskUpdates,
-        updated_at: new Date().toISOString()
-      });
-
-      if (error) throw error;
-      toast.success("Notification preferences saved successfully");
-    } catch (err: any) {
-      toast.error(err.message || "Failed to save preferences");
+      const ok = await sendDesktopNotification(
+        "Hactiq reminder",
+        "Desktop notifications are working properly."
+      );
+      if (ok) {
+        setPermStatus("granted");
+        toast.success("Test notification sent");
+      } else {
+        toast.error("Could not send notification. Check OS notification permissions.");
+      }
+    } finally {
+      setTesting(false);
     }
   };
-
-  if (loading) {
-    return (
-      <div className="bg-card border border-border rounded-xl p-8 shadow-sm flex items-center justify-center min-h-[200px]">
-        <span className="text-sm text-muted-foreground">Loading preferences...</span>
-      </div>
-    );
-  }
 
   return (
-    <div className="bg-card border border-border rounded-xl p-4 sm:p-8 shadow-sm space-y-8 relative overflow-hidden">
-      <div className="flex flex-col gap-2 border-b border-border/40 pb-6">
-        <h2 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
-          <Bell className="text-primary w-6 h-6" /> Notification Settings
-        </h2>
-        <p className="text-sm text-muted-foreground">
-          Configure how and when Hactiq reaches you with goal reminders, board activity, and habit streaks.
+    <div className="space-y-6">
+      <div>
+        <h1 className="font-display-heading text-[26px] leading-[1.2] text-foreground">
+          Notifications
+        </h1>
+        <p className="text-[13px] text-muted-foreground mt-1">
+          Manage native desktop alerts and goal reminder timing.
         </p>
       </div>
 
-      {/* iOS PWA Requirement Banner (Only shown if user visits on iOS Safari in browser mode) */}
-      {onIOS && !standalone && (
-        <div className="p-4 rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-900 dark:text-amber-200 text-sm space-y-2">
-          <div className="flex items-center gap-2 font-semibold">
-            <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-            <span>Apple iOS Setup Requirement</span>
-          </div>
-          <p className="text-xs leading-relaxed opacity-90">
-            iOS requires web apps to be installed to the Home Screen before background notifications can be delivered.
-            Tap the <strong>Share</strong> icon in Safari ➔ tap <strong>Add to Home Screen</strong>, then launch Hactiq from your Home Screen.
-          </p>
-        </div>
-      )}
-
-      {/* System Capability Status */}
-      <div className="flex flex-wrap items-center gap-3 p-3.5 rounded-lg bg-muted/40 border border-border/60 text-xs text-muted-foreground">
-        <div className="flex items-center gap-1.5">
-          <span className="font-semibold text-foreground">PWA Mode:</span>
-          {standalone ? (
-            <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-medium">
-              <CheckCircle2 className="w-3.5 h-3.5" /> Installed Standalone
-            </span>
-          ) : (
-            <span className="text-muted-foreground">Browser Tab</span>
-          )}
-        </div>
-        <span className="opacity-30">•</span>
-        <div className="flex items-center gap-1.5">
-          <span className="font-semibold text-foreground">Web Push:</span>
-          {pushSupported ? (
-            <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-medium">
-              <CheckCircle2 className="w-3.5 h-3.5" /> Supported on this device
-            </span>
-          ) : (
-            <span className="text-destructive font-medium">Not supported in this browser</span>
-          )}
-        </div>
-        <span className="opacity-30">•</span>
-        <div className="flex items-center gap-1.5">
-          <span className="font-semibold text-foreground">Status:</span>
-          {pushNotifs ? (
-            <span className="text-emerald-600 dark:text-emerald-400 font-medium">Active (App Closed OK)</span>
-          ) : (
-            <span>Inactive</span>
-          )}
-        </div>
-      </div>
-
-      <div className="space-y-6">
-        <div className="space-y-4">
-          {/* Main Background Push Notification Switch */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 border border-border rounded-xl bg-input-background shadow-xs">
-            <div className="space-y-1">
-              <div className="flex items-center gap-2">
-                <Label className="text-sm font-semibold text-foreground flex items-center gap-1.5">
-                  <Smartphone className="w-4 h-4 text-primary" /> Background PWA Push Notifications
-                </Label>
-                <span className="text-[9px] font-black bg-primary text-primary-foreground px-2 py-0.5 rounded-full tracking-wider select-none">
-                  WORKS CLOSED
-                </span>
-              </div>
-              <p className="text-xs text-muted-foreground max-w-xl">
-                Receive goal reminders and streak prompts on this device even when Hactiq is closed or running in the background.
-              </p>
-            </div>
-            <div className="flex items-center gap-3 self-end sm:self-center">
-              <button
-                type="button"
-                onClick={handleTestNotification}
-                className="px-3 py-1.5 text-xs bg-accent text-accent-foreground hover:bg-accent/80 font-medium rounded-lg border border-border transition-colors cursor-pointer flex items-center gap-1.5"
-                title="Send a sample notification banner to test system delivery"
-              >
-                <Send className="w-3 h-3" /> Test Notif
-              </button>
-              <Switch
-                checked={pushNotifs}
-                disabled={subscribing}
-                onCheckedChange={handleTogglePush}
-                className="data-[state=checked]:bg-primary"
-              />
-            </div>
-          </div>
-
-          {/* Periodic Reminders */}
-          <div className="flex items-center justify-between gap-4 p-5 border border-border rounded-xl bg-input-background">
-            <div className="space-y-1">
-              <div className="flex items-center gap-2">
-                <Label className="text-sm font-semibold text-foreground flex items-center gap-1.5">
-                  <Globe className="w-4 h-4 text-primary" /> Periodic Habit & Goal Check-ins
-                </Label>
-              </div>
-              <p className="text-xs text-muted-foreground">
-                Automated periodic check-ins throughout the day to keep your focus aligned with active boards.
-              </p>
-            </div>
-            <Switch
-              checked={periodicReminders}
-              onCheckedChange={setPeriodicReminders}
-              className="data-[state=checked]:bg-primary"
-            />
-          </div>
-
-          {/* Task Updates */}
-          <div className="flex items-center justify-between gap-4 p-5 border border-border rounded-xl bg-input-background">
-            <div className="space-y-1">
-              <Label className="text-sm font-semibold text-foreground">Task & Collaboration Updates</Label>
-              <p className="text-xs text-muted-foreground">
-                Be notified when collaborators assign tasks to you, update checklist items, or comment on shared boards.
-              </p>
-            </div>
-            <Switch
-              checked={taskUpdates}
-              onCheckedChange={setTaskUpdates}
-              className="data-[state=checked]:bg-primary"
-            />
-          </div>
-
-          {/* Email Digest */}
-          <div className="flex items-center justify-between gap-4 p-5 border border-border rounded-xl bg-input-background">
-            <div className="space-y-1">
-              <Label className="text-sm font-semibold text-foreground">Email Digest</Label>
-              <p className="text-xs text-muted-foreground">
-                Receive a daily summary of your board activity and completed goals via email.
-              </p>
-            </div>
-            <Switch
-              checked={emailDigest}
-              onCheckedChange={setEmailDigest}
-              className="data-[state=checked]:bg-primary"
-            />
-          </div>
-        </div>
-
-        {/* Informational Hint about Background Dispatch */}
-        <div className="flex items-start gap-2.5 p-4 rounded-xl bg-muted/30 border border-border/50 text-xs text-muted-foreground">
-          <Info className="w-4 h-4 text-primary shrink-0 mt-0.5" />
-          <div className="space-y-1">
-            <p className="font-medium text-foreground">How background delivery works</p>
-            <p className="leading-relaxed">
-              When notifications are enabled, this device is registered with standard VAPID Web Push. When our server or scheduler triggers a reminder, your operating system wakes up the Service Worker in the background without needing Hactiq open in any tab.
+      <div className="divide-y divide-border border-t border-b border-border">
+        {/* Native desktop notifications */}
+        <div className="py-4.5 flex items-center justify-between gap-4">
+          <div className="min-w-0">
+            <p className="text-[14px] font-medium text-foreground">Desktop notifications</p>
+            <p className="text-[12px] text-muted-foreground mt-0.5">
+              {permStatus === "granted"
+                ? "Native OS alerts are allowed on this device."
+                : permStatus === "denied"
+                ? "Blocked by system settings. Allow notifications for Hactiq in your OS."
+                : "Show native reminders for goals, habits, and shared updates."}
             </p>
           </div>
+          <Switch
+            checked={desktopNotifs}
+            onCheckedChange={handleToggleDesktop}
+          />
         </div>
 
-        <div className="pt-4 flex justify-end">
+        {/* Test notification row */}
+        <div className="py-4.5 flex items-center justify-between gap-4">
+          <div className="min-w-0">
+            <p className="text-[14px] font-medium text-foreground">Test alert</p>
+            <p className="text-[12px] text-muted-foreground mt-0.5">
+              Send a sample native notification to verify delivery.
+            </p>
+          </div>
           <button
-            onClick={handleSave}
-            className="w-full sm:w-auto px-6 py-3 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold rounded-lg flex items-center justify-center gap-2 shadow-sm transition-all duration-200 cursor-pointer text-sm"
+            type="button"
+            onClick={handleSendTest}
+            disabled={testing}
+            className="h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-muted text-[12px] font-medium text-foreground transition-colors cursor-pointer shrink-0 disabled:opacity-50"
           >
-            <Save className="w-4 h-4" /> Save Preferences
+            {testing ? "Sending..." : "Send test"}
           </button>
         </div>
+
+        {/* Periodic goal reminders */}
+        <div className="py-4.5 flex items-center justify-between gap-4">
+          <div className="min-w-0">
+            <p className="text-[14px] font-medium text-foreground">Goal reminders</p>
+            <p className="text-[12px] text-muted-foreground mt-0.5">
+              Nudge you while Hactiq is open if Today&apos;s goals are still unfinished.
+            </p>
+          </div>
+          <Switch
+            checked={goalReminders}
+            onCheckedChange={(checked) => {
+              setGoalReminders(checked);
+              localStorage.setItem("hactiq_goal_reminders", String(checked));
+              window.dispatchEvent(new Event("hactiq:notif-settings"));
+              toast.success(checked ? "Goal reminders enabled" : "Goal reminders paused");
+            }}
+          />
+        </div>
+
+        {/* Reminder interval selector */}
+        <div className="py-4.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[14px] font-medium text-foreground">Reminder interval</p>
+            <p className="text-[12px] text-muted-foreground mt-0.5">
+              How often to check for incomplete goals.
+            </p>
+          </div>
+          <div className="inline-flex items-center p-0.5 rounded-[8px] border border-border bg-muted/60 shrink-0">
+            {REMINDER_INTERVALS.map((opt) => {
+              const active = reminderInterval === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  disabled={!goalReminders}
+                  onClick={() => {
+                    setReminderInterval(opt.value);
+                    localStorage.setItem("hactiq_reminder_interval", String(opt.value));
+                    window.dispatchEvent(new Event("hactiq:notif-settings"));
+                    toast.success(`Reminder interval set to ${opt.label}`);
+                  }}
+                  className={`px-2.5 py-1.5 rounded-[6px] text-[12px] font-mono font-medium transition-colors cursor-pointer disabled:opacity-40 ${
+                    active
+                      ? "bg-card text-foreground border border-border shadow-[0_1px_2px_rgba(0,0,0,0.04)]"
+                      : "text-muted-foreground hover:text-foreground border border-transparent"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Collaboration updates */}
+        <div className="py-4.5 flex items-center justify-between gap-4">
+          <div className="min-w-0">
+            <p className="text-[14px] font-medium text-foreground">Board &amp; collaboration updates</p>
+            <p className="text-[12px] text-muted-foreground mt-0.5">
+              Alert when tasks are assigned or updated on shared boards.
+            </p>
+          </div>
+          <Switch
+            checked={taskUpdates}
+            onCheckedChange={(checked) => {
+              setTaskUpdates(checked);
+              localStorage.setItem("hactiq_task_updates", String(checked));
+              persistRemote({ task_updates: checked });
+              toast.success(checked ? "Board alerts enabled" : "Board alerts muted");
+            }}
+          />
+        </div>
+
+        {/* Email digest */}
+        <div className="py-4.5 flex items-center justify-between gap-4">
+          <div className="min-w-0">
+            <p className="text-[14px] font-medium text-foreground">Email digest</p>
+            <p className="text-[12px] text-muted-foreground mt-0.5">
+              Daily summary of finished goals sent to your account email.
+            </p>
+          </div>
+          <Switch
+            checked={emailDigest}
+            onCheckedChange={(checked) => {
+              setEmailDigest(checked);
+              persistRemote({ email_digest: checked });
+              toast.success(checked ? "Email digest enabled" : "Email digest disabled");
+            }}
+          />
+        </div>
       </div>
+
+      <p className="text-[12px] text-muted-foreground">
+        Changes save automatically. Native alerts are delivered by your operating system while Hactiq is running.
+      </p>
     </div>
   );
 }

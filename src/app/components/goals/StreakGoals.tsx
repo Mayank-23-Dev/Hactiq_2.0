@@ -12,6 +12,11 @@ import { Calendar } from "@/components/ui/calendar";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import {
+  PageContainer,
+  PageHeader,
+  CleanEmptyState,
+} from "../../../components/desktop/PageShell";
 
 const parseDateString = (dateStr: string) => {
   if (!dateStr) return undefined;
@@ -155,91 +160,131 @@ export function StreakGoals() {
 
   return (
     <Layout title="Habits">
-      <div className="p-6 max-w-7xl mx-auto">
-        <div className="flex justify-between items-center mb-8">
-          <h1 className="text-3xl font-extrabold text-foreground">Habits</h1>
-          <button 
-            onClick={() => setShowAddModal(true)}
-            className="bg-primary hover:bg-primary/90 text-primary-foreground font-bold py-2 px-4 rounded-lg transition flex items-center gap-2"
-          >
-            <Plus size={20} /> New Habit
-          </button>
-        </div>
+      <PageContainer>
+        <PageHeader
+          title="Habits"
+          subtitle="Recurring routines tracked automatically in Today and Insights."
+          badge={streakGoals.length > 0 ? `${streakGoals.length}` : undefined}
+          actions={
+            <button
+              type="button"
+              onClick={() => setShowAddModal(true)}
+              className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-[8px] bg-foreground hover:opacity-90 text-background text-[12px] font-medium transition-opacity cursor-pointer"
+            >
+              <Plus size={14} strokeWidth={1.8} /> Add habit
+            </button>
+          }
+        />
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {streakGoals.length === 0 ? (
-            <div className="col-span-full text-center py-20 text-muted-foreground italic">No habits created.</div>
-          ) : (
-            streakGoals.map(sg => {
+        {streakGoals.length === 0 ? (
+          <div className="dub-card py-14 px-6 text-center space-y-4">
+            <div className="space-y-1.5">
+              <p className="text-[14px] font-medium text-foreground">No habits yet</p>
+              <p className="text-[12px] text-muted-foreground max-w-sm mx-auto leading-relaxed">
+                Start with a quick preset below or click Add habit above.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              {["Read 10 pages", "Exercise 30 min", "Journal 5 min"].map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => {
+                    setTitle(preset);
+                    setFrequency("daily");
+                    setShowAddModal(true);
+                  }}
+                  className="h-7 px-3 rounded-full border border-border bg-card hover:bg-muted text-[12px] text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                >
+                  + {preset}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {streakGoals.map((sg) => {
               const { completed, total, percentage } = getProgress(sg.id);
               return (
-                <div 
-                  key={sg.id} 
-                  className={`bg-card/70 border border-border backdrop-blur-md p-6 rounded-2xl relative shadow-xl hover:-translate-y-0.5 hover:border-primary/45 hover:shadow-[0_8px_30px_rgba(99,102,241,0.12)] transition-all duration-300 ${!sg.active ? "opacity-60" : ""}`}
+                <div
+                  key={sg.id}
+                  className={`dub-card overflow-hidden flex flex-col justify-between transition-colors ${!sg.active ? "opacity-60" : ""}`}
                 >
-                  <div className="flex justify-between items-start mb-2">
-                    <h3 className="font-bold text-lg text-foreground">{sg.title}</h3>
-                    <div className="flex gap-1">
-                      <button 
-                        onClick={() => handleOpenEditModal(sg)}
-                        className="p-1.5 text-muted-foreground hover:bg-accent rounded-md transition"
-                        title="Edit Habit"
-                      >
-                        <Edit2 size={16} />
-                      </button>
-                      <button 
-                        onClick={() => updateStreakGoal(sg.id, { active: !sg.active })}
-                        className="p-1.5 text-muted-foreground hover:bg-accent rounded-md transition"
-                        title={sg.active ? "Pause Generation" : "Resume"}
-                      >
-                        {sg.active ? <Pause size={16} /> : <Play size={16} />}
-                      </button>
-                      <button 
-                        onClick={() => {
-                          setConfirmTitle("Delete Streak");
-                          setConfirmDesc(`Are you sure you want to delete the habit streak "${sg.title}"? Future uncompleted goals will be permanently removed.`);
-                          setConfirmAction(() => () => {
-                            deleteStreakGoal(sg.id);
-                            toast.success("Streak deleted");
-                          });
-                          setConfirmOpen(true);
-                        }}
-                        className="p-1.5 text-destructive hover:bg-destructive/10 rounded-md transition cursor-pointer"
-                        title="Delete Streak"
-                      >
-                        <Trash2 size={16} />
-                      </button>
+                  <div className="p-5 space-y-3">
+                    <div className="flex justify-between items-start gap-2">
+                      <h3 className="text-[14px] font-medium text-foreground leading-snug">
+                        {sg.title}
+                      </h3>
+                      <div className="flex items-center gap-0.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenEditModal(sg)}
+                          className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted rounded-[6px] transition cursor-pointer"
+                          title="Edit habit"
+                        >
+                          <Edit2 size={13} strokeWidth={1.6} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => updateStreakGoal(sg.id, { active: !sg.active })}
+                          className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted rounded-[6px] transition cursor-pointer"
+                          title={sg.active ? "Pause" : "Resume"}
+                        >
+                          {sg.active ? <Pause size={13} strokeWidth={1.6} /> : <Play size={13} strokeWidth={1.6} />}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setConfirmTitle("Delete Habit");
+                            setConfirmDesc(`Are you sure you want to delete "${sg.title}"? Future uncompleted goals will be permanently removed.`);
+                            setConfirmAction(() => () => {
+                              deleteStreakGoal(sg.id);
+                              toast.success("Habit deleted");
+                            });
+                            setConfirmOpen(true);
+                          }}
+                          className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-[6px] transition cursor-pointer"
+                          title="Delete habit"
+                        >
+                          <Trash2 size={13} strokeWidth={1.6} />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <PriorityBadge priorityId={sg.priority} customConfig={customConfig} />
+                      <span className="text-[11px] font-medium text-muted-foreground border border-border bg-muted/40 px-2 py-0.5 rounded-full inline-flex items-center gap-1 capitalize">
+                        <Repeat size={10} strokeWidth={1.6} /> {sg.frequency}
+                      </span>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 mb-4">
-                    <PriorityBadge priorityId={sg.priority} customConfig={customConfig} />
-                    <span className="text-xs text-muted-foreground bg-accent px-2 py-0.5 rounded flex items-center gap-1">
-                      <Repeat size={10}/> {sg.frequency}
-                    </span>
-                  </div>
-
-                  <div className="text-xs text-muted-foreground mb-4 space-y-1">
-                    <div className="flex items-center gap-1"><CalendarIcon size={12}/> {sg.startDate} to {sg.endDate}</div>
-                    <div className="flex items-center gap-1"><Target size={12}/> {completed} / {total} days completed</div>
-                  </div>
-
-                  {/* Progress Bar */}
-                  <div className="w-full bg-muted rounded-full h-2 mt-2 overflow-hidden">
-                    <div className="bg-primary h-2 rounded-full transition-all" style={{ width: `${percentage}%` }}></div>
+                  <div className="px-5 py-3 border-t border-border bg-muted/20 space-y-2">
+                    <div className="flex items-center justify-between text-[11px] text-muted-foreground font-mono tabular-nums">
+                      <span>{completed}/{total} days</span>
+                      <span>{percentage}%</span>
+                    </div>
+                    <div className="w-full bg-muted rounded-full h-[3px] overflow-hidden">
+                      <div
+                        className="bg-[#16a34a] h-full rounded-full transition-all duration-300"
+                        style={{ width: `${percentage}%` }}
+                      />
+                    </div>
                   </div>
                 </div>
               );
-            })
-          )}
-        </div>
-      </div>
+            })}
+          </div>
+        )}
+      </PageContainer>
 
       {showAddModal && createPortal(
-        <div className="fixed inset-0 bg-black/50 z-[100] flex items-center justify-center p-4">
-          <div className="bg-card rounded-xl shadow-2xl max-w-lg w-full p-6 border border-border max-h-[90vh] overflow-y-auto">
-            <h2 className="text-2xl font-bold mb-4">New Streak Goal</h2>
-            <form onSubmit={handleSubmit} className="space-y-4">
+        <div className="fixed inset-0 bg-black/40 backdrop-blur-[2px] z-[100] flex items-center justify-center p-4" onClick={() => setShowAddModal(false)}>
+          <div className="dub-card shadow-2xl max-w-md w-full overflow-hidden max-h-[88vh] flex flex-col" onClick={e => e.stopPropagation()}>
+            <div className="px-6 pt-5 pb-4 border-b border-border">
+              <h2 className="text-[16px] font-medium text-foreground">New habit</h2>
+            </div>
+            <form onSubmit={handleSubmit} className="px-6 py-4 space-y-3.5 overflow-y-auto">
               <div>
                 <label className="block text-sm font-medium mb-1">Title</label>
                 <input 
@@ -388,9 +433,9 @@ export function StreakGoals() {
                 />
               </div>
               
-              <div className="flex gap-2 pt-2">
-                <button type="button" onClick={() => setShowAddModal(false)} className="flex-1 py-2 bg-secondary text-secondary-foreground rounded-lg transition">Cancel</button>
-                <button type="submit" className="flex-1 bg-primary text-primary-foreground font-bold py-2 rounded-lg transition">Create Streak</button>
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-border">
+                <button type="button" onClick={() => setShowAddModal(false)} className="h-8 px-3.5 rounded-[8px] border border-border bg-card hover:bg-muted text-[12px] font-medium text-foreground transition-colors cursor-pointer">Cancel</button>
+                <button type="submit" className="h-8 px-4 rounded-[8px] bg-foreground hover:opacity-90 text-background text-[12px] font-medium transition-opacity cursor-pointer">Create habit</button>
               </div>
             </form>
           </div>
@@ -400,10 +445,12 @@ export function StreakGoals() {
 
       {/* EDIT HABIT MODAL */}
       {editingStreak && createPortal(
-        <div className="fixed inset-0 bg-black/50 z-[100] flex items-center justify-center p-4">
-          <div className="bg-card rounded-xl shadow-2xl max-w-lg w-full p-6 border border-border max-h-[90vh] overflow-y-auto">
-            <h2 className="text-2xl font-bold mb-4">Edit Habit</h2>
-            <form onSubmit={handleEditSubmit} className="space-y-4">
+        <div className="fixed inset-0 bg-black/40 backdrop-blur-[2px] z-[100] flex items-center justify-center p-4" onClick={() => setEditingStreak(null)}>
+          <div className="dub-card shadow-2xl max-w-md w-full overflow-hidden max-h-[88vh] flex flex-col" onClick={e => e.stopPropagation()}>
+            <div className="px-6 pt-5 pb-4 border-b border-border">
+              <h2 className="text-[16px] font-medium text-foreground">Edit habit</h2>
+            </div>
+            <form onSubmit={handleEditSubmit} className="px-6 py-4 space-y-3.5 overflow-y-auto">
               <div>
                 <label className="block text-sm font-medium mb-1">Title</label>
                 <input 
@@ -553,9 +600,9 @@ export function StreakGoals() {
                 />
               </div>
               
-              <div className="flex gap-2 pt-2">
-                <button type="button" onClick={() => setEditingStreak(null)} className="flex-1 py-2 bg-secondary text-secondary-foreground rounded-lg transition">Cancel</button>
-                <button type="submit" className="flex-1 bg-primary text-primary-foreground font-bold py-2 rounded-lg transition">Save Changes</button>
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-border">
+                <button type="button" onClick={() => setEditingStreak(null)} className="h-8 px-3.5 rounded-[8px] border border-border bg-card hover:bg-muted text-[12px] font-medium text-foreground transition-colors cursor-pointer">Cancel</button>
+                <button type="submit" className="h-8 px-4 rounded-[8px] bg-foreground hover:opacity-90 text-background text-[12px] font-medium transition-opacity cursor-pointer">Save changes</button>
               </div>
             </form>
           </div>

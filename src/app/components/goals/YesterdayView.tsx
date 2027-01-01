@@ -98,38 +98,34 @@ export function YesterdayView() {
   const completionRate = yesterdayGoals.length > 0 ? Math.round((completed.length / yesterdayGoals.length) * 100) : 0;
 
   return (
-    <Layout title="Reflection & Review">
-      <div className="p-6 max-w-7xl mx-auto space-y-8 animate-in fade-in duration-300">
-        {/* Header Block */}
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6 border-b border-border/30 pb-6">
-          <div className="flex flex-col sm:flex-row sm:items-center gap-4">
-            <div className="p-3 rounded-2xl bg-primary/10 text-primary shrink-0 self-start sm:self-auto shadow-[0_8px_30px_rgba(99,102,241,0.06)]">
-              <History size={26} />
-            </div>
-            <div>
-              <h1 className="text-3xl font-black tracking-tight text-foreground flex items-center gap-2">
-                Reflection & Review
-              </h1>
-              <p className="text-sm text-muted-foreground mt-1 font-medium">
-                Evaluate historical targets, capture unfinished tasks, and reflect on daily output.
-              </p>
-            </div>
+    <Layout title="Review">
+      <div className="max-w-[1160px] mx-auto px-5 sm:px-8 py-7 space-y-6">
+        {/* Clean Header */}
+        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+          <div>
+            <h1 className="font-display-heading text-[28px] sm:text-[30px] leading-[1.15] text-foreground">
+              Review
+            </h1>
+            <p className="text-[13px] text-muted-foreground mt-1">
+              Look back on past days and carry unfinished goals forward.
+            </p>
           </div>
           
-          <div className="flex flex-col sm:flex-row gap-3 w-full md:w-auto">
-            {/* Day Selector Pill */}
-            <div className="flex items-center gap-2 bg-muted/30 border border-border/40 p-1.5 rounded-2xl select-none w-full sm:w-auto justify-between">
+          <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
+            {/* Compact Day Selector */}
+            <div className="flex items-center gap-1 bg-card border border-border p-1 rounded-[8px] select-none">
               <button 
+                type="button"
                 onClick={prevDay} 
                 disabled={isAtMinDay}
-                className={`p-2 rounded-xl transition ${isAtMinDay ? "opacity-30 cursor-not-allowed text-muted-foreground/40" : "hover:bg-accent text-muted-foreground hover:text-foreground cursor-pointer"}`}
+                className={`p-1.5 rounded-[6px] transition ${isAtMinDay ? "opacity-30 cursor-not-allowed text-muted-foreground" : "hover:bg-muted text-muted-foreground hover:text-foreground cursor-pointer"}`}
                 title={isAtMinDay ? "13-month data retention limit reached" : "Previous Day"}
               >
-                <ChevronLeft size={16} />
+                <ChevronLeft size={14} />
               </button>
               <Popover>
                 <PopoverTrigger asChild>
-                  <button className="bg-transparent text-xs text-foreground font-bold text-center border-0 outline-none w-28 cursor-pointer hover:underline truncate">
+                  <button type="button" className="bg-transparent text-[12px] font-mono text-foreground font-medium text-center border-0 outline-none w-28 cursor-pointer hover:underline truncate">
                     {format(reviewDate, "MMM d, yyyy")}
                   </button>
                 </PopoverTrigger>
@@ -149,71 +145,74 @@ export function YesterdayView() {
                 </PopoverContent>
               </Popover>
               <button 
+                type="button"
                 onClick={nextDay} 
-                className="p-2 hover:bg-accent rounded-xl transition text-muted-foreground hover:text-foreground cursor-pointer"
+                className="p-1.5 hover:bg-muted rounded-[6px] transition text-muted-foreground hover:text-foreground cursor-pointer"
                 title="Next Day"
               >
-                <ChevronRight size={16} />
+                <ChevronRight size={14} />
               </button>
             </div>
 
             {uncompleted.length > 0 && (
-              <div className="flex items-center gap-2">
+              <>
                 <button 
+                  type="button"
                   onClick={() => carryForwardAllToDate(format(new Date(), "yyyy-MM-dd"), "today")}
-                  className="bg-primary/10 border border-primary/20 text-primary hover:bg-primary/20 font-bold py-2.5 px-4 rounded-xl text-xs transition flex items-center justify-center gap-1.5 cursor-pointer w-full sm:w-auto"
+                  className="h-9 px-3 rounded-[8px] bg-card border border-border hover:bg-muted text-[12px] font-medium text-foreground transition flex items-center gap-1.5 cursor-pointer"
                 >
-                  <ArrowRight size={14} /> Carry All to Today
+                  <ArrowRight size={13} /> Carry all to Today
                 </button>
                 <button 
+                  type="button"
                   onClick={() => carryForwardAllToDate(format(subDays(new Date(), -1), "yyyy-MM-dd"), "tomorrow")}
-                  className="bg-primary text-primary-foreground hover:bg-primary/90 font-bold py-2.5 px-4 rounded-xl text-xs transition flex items-center justify-center gap-1.5 cursor-pointer w-full sm:w-auto"
+                  className="h-9 px-3 rounded-[8px] bg-[#0a0a0a] hover:bg-[#171717] text-white text-[12px] font-medium transition flex items-center gap-1.5 cursor-pointer"
                 >
-                  <Calendar size={14} /> Carry All to Tomorrow
+                  <Calendar size={13} /> Tomorrow
                 </button>
-              </div>
+              </>
             )}
           </div>
         </div>
 
-        {/* Day Stats Panel */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
-          <div className="bg-card/70 border border-border backdrop-blur-md p-6 rounded-2xl flex items-center justify-between shadow-xl hover:-translate-y-0.5 hover:border-blue-500/40 hover:shadow-[0_8px_30px_rgba(59,130,246,0.12)] transition-all duration-300">
+        {/* Clean 3-Stat Hairline Row */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="dub-card p-5 flex items-center justify-between">
             <div>
-              <span className="text-[10px] text-muted-foreground font-bold uppercase tracking-wider">Total Goals</span>
-              <h3 className="text-3xl font-black text-foreground mt-1">{yesterdayGoals.length}</h3>
+              <span className="text-[12px] text-muted-foreground">Total goals</span>
+              <p className="font-mono text-[26px] font-medium text-foreground mt-0.5 tabular-nums">{yesterdayGoals.length}</p>
             </div>
-            <div className="p-3 rounded-xl bg-muted text-muted-foreground"><Calendar size={18} /></div>
+            <Calendar size={16} className="text-muted-foreground" />
           </div>
           
-          <div className="bg-card/70 border border-border backdrop-blur-md p-6 rounded-2xl flex items-center justify-between shadow-xl hover:-translate-y-0.5 hover:border-emerald-500/40 hover:shadow-[0_8px_30px_rgba(16,185,129,0.12)] transition-all duration-300">
+          <div className="dub-card p-5 flex items-center justify-between">
             <div>
-              <span className="text-[10px] text-muted-foreground font-bold uppercase tracking-wider">Accomplished</span>
-              <h3 className="text-3xl font-black text-emerald-500 mt-1">{completed.length}</h3>
+              <span className="text-[12px] text-muted-foreground">Completed</span>
+              <p className="font-mono text-[26px] font-medium text-[#16a34a] mt-0.5 tabular-nums">{completed.length}</p>
             </div>
-            <div className="p-3 rounded-xl bg-emerald-500/10 text-emerald-500"><CheckCircle size={18} /></div>
+            <CheckCircle size={16} className="text-[#16a34a]" />
           </div>
 
-          <div className="bg-card/70 border border-border backdrop-blur-md p-6 rounded-2xl flex items-center justify-between shadow-xl hover:-translate-y-0.5 hover:border-primary/45 hover:shadow-[0_8px_30px_rgba(99,102,241,0.12)] transition-all duration-300">
+          <div className="dub-card p-5 flex items-center justify-between">
             <div>
-              <span className="text-[10px] text-muted-foreground font-bold uppercase tracking-wider">Completion Rate</span>
-              <h3 className="text-3xl font-black text-primary mt-1">{completionRate}%</h3>
+              <span className="text-[12px] text-muted-foreground">Completion rate</span>
+              <p className="font-mono text-[26px] font-medium text-[#2563eb] mt-0.5 tabular-nums">{completionRate}%</p>
             </div>
-            <div className="p-3 rounded-xl bg-primary/10 text-primary"><BarChart3 size={18} /></div>
+            <BarChart3 size={16} className="text-[#2563eb]" />
           </div>
         </div>
 
         {/* Main Columns Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           {/* Uncompleted Goals Column */}
           <div className="lg:col-span-7">
-            <div className="bg-card/75 border border-border backdrop-blur-md rounded-2xl p-6 shadow-xl hover:border-amber-500/30 hover:shadow-[0_8px_30px_rgba(245,158,11,0.05)] transition-all duration-300 min-h-[400px]">
-              <div className="flex justify-between items-center mb-6 pb-3 border-b border-border/20">
-                <h2 className="text-base font-bold text-foreground flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse shrink-0" />
-                  Unresolved Targets ({uncompleted.length})
+            <div className="dub-card p-5 min-h-[360px]">
+              <div className="flex justify-between items-center mb-4 pb-3 border-b border-border">
+                <h2 className="text-[14px] font-semibold text-foreground flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-[#ea580c] shrink-0" />
+                  Unfinished ({uncompleted.length})
                 </h2>
-                <span className="text-[11px] text-muted-foreground font-medium">Carry forward or delete</span>
+                <span className="text-[12px] text-muted-foreground">Carry forward or remove</span>
               </div>
               
               <div className="space-y-3">
@@ -294,7 +293,7 @@ export function YesterdayView() {
               <div className="flex justify-between items-center mb-6 pb-3 border-b border-border/20">
                 <h2 className="text-base font-bold text-foreground flex items-center gap-2">
                   <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0" />
-                  Completed Outputs ({completed.length})
+                  Completed ({completed.length})
                 </h2>
                 <span className="text-[11px] text-muted-foreground font-medium">Completed on this day</span>
               </div>
