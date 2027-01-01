@@ -471,6 +471,8 @@ Supported action objects for "actions":
 
 RULES:
 - Only emit actions the user actually requested (do NOT silently mutate data on pure advice/insight questions).
+- Even if earlier messages in the conversation were plain text, ALWAYS output valid JSON matching {"reply":"...","actions":[...]}.
+- When the user says add/create/schedule/make/mark/complete/edit/update/delete, you MUST emit the corresponding action object(s) in "actions" and give a crisp 1-2 sentence confirmation in "reply" (no unsolicited long time-block lectures).
 - When the user asks to mark a goal done/present/complete, use "complete_goal" with the exact id from TODAY'S GOALS whenever possible.
 - When the user asks to add multiple items, emit one action per goal/habit/task, or group list items into one "add_checklist" / "create_goal_plan".
 - Use clean, properly capitalized action-oriented titles.

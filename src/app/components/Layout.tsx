@@ -44,8 +44,7 @@ import {
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
 import { navItems } from "../../config/navigation";
-import { callGroqAPI } from "../../lib/groq";
-import { isAIConfigured } from "../../lib/ai";
+import { callActiveAI, isAIConfigured } from "../../lib/ai";
 import {
   buildCoachSystemPrompt,
   executeCoachActions,
@@ -546,7 +545,10 @@ export function Layout({ children, title = "Home" }: LayoutProps) {
         ? `${historyContext}\nUser: ${userMsg}\nRespond with JSON only:`
         : `User: ${userMsg}\nRespond with JSON only:`;
 
-      const rawResponse = await callGroqAPI(fullPrompt, systemPrompt, groqApiKey);
+      const rawResponse = await callActiveAI(fullPrompt, systemPrompt, groqApiKey, undefined, {
+        jsonMode: true,
+        temperature: 0.2,
+      });
       const parsed = parseCoachOutput(rawResponse);
 
       const actionResults = executeCoachActions(parsed.actions, snapshot, {

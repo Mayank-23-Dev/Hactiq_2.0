@@ -158,6 +158,11 @@ function isAuthError(status: number, message: string): boolean {
   );
 }
 
+export interface AICallOptions {
+  jsonMode?: boolean;
+  temperature?: number;
+}
+
 async function callOpenAICompatible(
   endpoint: string,
   apiKey: string,
@@ -165,7 +170,8 @@ async function callOpenAICompatible(
   prompt: string,
   systemPrompt: string,
   providerLabel: string,
-  extraHeaders?: Record<string, string>
+  extraHeaders?: Record<string, string>,
+  options?: AICallOptions
 ): Promise<string> {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
@@ -173,19 +179,31 @@ async function callOpenAICompatible(
   };
   if (apiKey) headers["Authorization"] = `Bearer ${apiKey}`;
 
-  const response = await fetch(endpoint, {
+  const makeBody = (includeJsonFormat: boolean) => ({
+    model,
+    messages: [
+      { role: "system", content: systemPrompt },
+      { role: "user", content: prompt },
+    ],
+    temperature: options?.temperature ?? 0.5,
+    max_tokens: 2048,
+    ...(includeJsonFormat ? { response_format: { type: "json_object" } } : {}),
+  });
+
+  let response = await fetch(endpoint, {
     method: "POST",
     headers,
-    body: JSON.stringify({
-      model,
-      messages: [
-        { role: "system", content: systemPrompt },
-        { role: "user", content: prompt },
-      ],
-      temperature: 0.5,
-      max_tokens: 2048,
-    }),
+    body: JSON.stringify(makeBody(Boolean(options?.jsonMode))),
   });
+
+  // Some OpenRouter / Ollama models reject response_format; retry once without it
+  if (!response.ok && response.status === 400 && options?.jsonMode) {
+    response = await fetch(endpoint, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(makeBody(false)),
+    });
+  }
 
   if (!response.ok) {
     const errBody = await response.json().catch(() => ({}));
@@ -207,7 +225,8 @@ async function callGemini(
   apiKey: string,
   model: string,
   prompt: string,
-  systemPrompt: string
+  systemPrompt: string,
+  options?: AICallOptions
 ): Promise<string> {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
     model
@@ -219,7 +238,11 @@ async function callGemini(
     body: JSON.stringify({
       system_instruction: { parts: [{ text: systemPrompt }] },
       contents: [{ role: "user", parts: [{ text: prompt }] }],
-      generationConfig: { temperature: 0.5, maxOutputTokens: 2048 },
+      generationConfig: {
+        temperature: options?.temperature ?? 0.5,
+        maxOutputTokens: 2048,
+        ...(options?.jsonMode ? { responseMimeType: "application/json" } : {}),
+      },
     }),
   });
 
@@ -244,7 +267,8 @@ async function callAnthropic(
   apiKey: string,
   model: string,
   prompt: string,
-  systemPrompt: string
+  systemPrompt: string,
+  options?: AICallOptions
 ): Promise<string> {
   const response = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
@@ -257,6 +281,7 @@ async function callAnthropic(
     body: JSON.stringify({
       model,
       max_tokens: 2048,
+      temperature: options?.temperature ?? 0.5,
       system: systemPrompt,
       messages: [{ role: "user", content: prompt }],
     }),
@@ -283,7 +308,8 @@ export async function callActiveAI(
   prompt: string,
   systemPrompt: string,
   fallbackGroqKey?: string,
-  preferredModel?: string
+  preferredModel?: string,
+  options?: AICallOptions
 ): Promise<string> {
   const cfg = loadAIConfig();
   const provider = cfg.provider || "groq";
@@ -314,7 +340,9 @@ export async function callActiveAI(
             m,
             prompt,
             systemPrompt,
-            "Groq"
+            "Groq",
+            undefined,
+            options
           );
         } catch (err: any) {
           if (err?.fatal) throw err;
@@ -330,7 +358,9 @@ export async function callActiveAI(
         model,
         prompt,
         systemPrompt,
-        "OpenAI"
+        "OpenAI",
+        undefined,
+        options
       );
     case "openrouter":
       return callOpenAICompatible(
@@ -340,12 +370,13 @@ export async function callActiveAI(
         prompt,
         systemPrompt,
         "OpenRouter",
-        { "X-Title": "Hactiq" }
+        { "X-Title": "Hactiq" },
+        options
       );
     case "gemini":
-      return callGemini(apiKey, model, prompt, systemPrompt);
+      return callGemini(apiKey, model, prompt, systemPrompt, options);
     case "anthropic":
-      return callAnthropic(apiKey, model, prompt, systemPrompt);
+      return callAnthropic(apiKey, model, prompt, systemPrompt, options);
     case "ollama": {
       const base = (cfg.ollamaUrl || "http://localhost:11434").replace(/\/+$/, "");
       return callOpenAICompatible(
@@ -354,7 +385,9 @@ export async function callActiveAI(
         model,
         prompt,
         systemPrompt,
-        "Ollama"
+        "Ollama",
+        undefined,
+        options
       );
     }
   }
