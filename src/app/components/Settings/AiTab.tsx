@@ -112,11 +112,11 @@ export function AiTab() {
       mcpServers: {
         hactiq: {
           command: "node",
-          args: ["D:/Dev Projects/Hactiq/mcp-server/index.mjs"],
+          args: ["<path-to-hactiq>/mcp-server/index.mjs"],
           env: {
-            SUPABASE_URL: "https://cjqjwgqmbwmztwylrpep.supabase.co",
-            SUPABASE_SERVICE_ROLE_KEY: "YOUR_SUPABASE_SERVICE_ROLE_KEY",
-            HACTIQ_USER_ID: uid || "YOUR_SUPABASE_USER_UUID",
+            SUPABASE_URL: "<your-supabase-url>",
+            SUPABASE_SERVICE_ROLE_KEY: "<your-own-server-key>",
+            HACTIQ_USER_ID: uid || "<your-user-id>",
           },
         },
       },
@@ -308,13 +308,13 @@ export function AiTab() {
         </div>
       </div>
 
-      {/* MCP Server Config */}
+      {/* MCP Server Config (Self-hosted / Developer) */}
       <div className="space-y-2.5 pt-2">
         <div className="flex items-center justify-between gap-2">
           <div>
-            <p className="text-[14px] font-medium text-foreground">MCP Server</p>
+            <p className="text-[14px] font-medium text-foreground">MCP Server (Optional)</p>
             <p className="text-[12px] text-muted-foreground mt-0.5">
-              Connect Antigravity, Claude Desktop, Cursor, or VS Code to your live Hactiq data.
+              For self-hosters and developers: connect AI tools using your own local MCP server. Never share your server key.
             </p>
           </div>
           <button
@@ -323,7 +323,7 @@ export function AiTab() {
             className="inline-flex items-center gap-1.5 h-8 px-3 rounded-[8px] border border-border bg-card hover:bg-muted text-[12px] font-medium text-foreground transition-colors cursor-pointer shrink-0"
           >
             {copiedMcp ? <Check size={12} className="text-[#16a34a]" /> : <Copy size={12} />}
-            {copiedMcp ? "Copied" : "Copy config"}
+            {copiedMcp ? "Copied" : "Copy template"}
           </button>
         </div>
         <pre className="text-[11px] font-mono bg-background border border-border rounded-[10px] p-3.5 overflow-x-auto text-muted-foreground leading-relaxed">
